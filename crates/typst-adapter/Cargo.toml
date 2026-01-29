@@ -1,0 +1,18 @@
+[package]
+name = "typst-adapter"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "typst_adapter"
+path = "src/lib.rs"
+
+[dependencies]
+typst = { path = "../typst" }
+typst-layout = { path = "../typst-layout" }
+typst-library = { path = "../typst-library" }
+typst-eval = { path = "../typst-eval" }
+typst-assets = { workspace = true }
+typst-dev-assets = { workspace = true }
+ecow = { workspace = true }

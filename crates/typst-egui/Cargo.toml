@@ -1,0 +1,18 @@
+[package]
+name = "typst-egui"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "typst_egui"
+path = "src/lib.rs"
+
+[dependencies]
+egui = "0.31"
+epaint = "0.31"
+typst-adapter = { path = "../typst-adapter" }
+typst-library = { path = "../typst-library" }
+
+[dev-dependencies]
+eframe = { version = "0.31", default-features = true }
