@@ -93,6 +93,7 @@ impl State {
 /// * `frame` - The Typst frame to render
 /// * `config` - Rendering configuration
 pub fn paint_frame(painter: &Painter, origin: Pos2, frame: &Frame, config: PaintConfig) {
+    assert!(frame.items().len() > 0, "Frame has no items to render");
     let state = State::new(config.scale);
     paint_frame_inner(painter, origin, frame, state);
 }
@@ -103,26 +104,23 @@ fn paint_frame_inner(painter: &Painter, origin: Pos2, frame: &Frame, state: Stat
 
         match item {
             FrameItem::Group(group) => {
-                // Apply the group's transform and recurse
+                eprintln!("paint: Group with {} items", group.frame.items().len());
                 let state = state.pre_concat(group.transform);
                 paint_frame_inner(painter, origin, &group.frame, state);
             }
             FrameItem::Text(text) => {
+                eprintln!("paint: Text '{}' at {:?}", text.text, pos);
                 paint_text(painter, origin, text, state);
             }
             FrameItem::Shape(shape, _span) => {
+                eprintln!("paint: Shape {:?}", shape.geometry);
                 paint_shape(painter, origin, shape, state);
             }
             FrameItem::Image(_image, _size, _span) => {
-                // TODO: Implement image rendering
-                // Would need to load texture into egui's texture manager
+                panic!("Image rendering not implemented");
             }
-            FrameItem::Link(_dest, _size) => {
-                // Links are not rendered visually in MVP
-            }
-            FrameItem::Tag(_tag) => {
-                // Tags are metadata, not rendered
-            }
+            FrameItem::Link(_dest, _size) => {}
+            FrameItem::Tag(_tag) => {}
         }
     }
 }
@@ -138,6 +136,9 @@ fn paint_text(
     state: State,
 ) {
     let color = paint_to_color32(&text.fill);
+    eprintln!("paint_text: color={:?}, fill={:?}", color, text.fill);
+    // Force red for debugging
+    let color = Color32::RED;
     let font_size = (text.size.to_pt() as f32) * state.scale;
 
     // Position glyphs individually for better accuracy

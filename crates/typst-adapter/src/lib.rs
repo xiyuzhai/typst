@@ -61,6 +61,8 @@ impl TypstAdapter {
             .map(|page| page.frame.clone())
             .unwrap_or_default();
 
+        eprintln!("adapter: frame size {:?}, items: {}", frame.size(), frame.items().len());
+
         Ok(MathResult { frame })
     }
 
