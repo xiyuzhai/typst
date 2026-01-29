@@ -40,6 +40,32 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Top bar with close button
+        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("typst-egui");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Draw X using lines (no font dependency)
+                    let (rect, response) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
+                    if ui.is_rect_visible(rect) {
+                        let stroke = egui::Stroke::new(1.5, ui.visuals().text_color());
+                        let margin = 5.0;
+                        ui.painter().line_segment(
+                            [rect.left_top() + egui::vec2(margin, margin), rect.right_bottom() - egui::vec2(margin, margin)],
+                            stroke,
+                        );
+                        ui.painter().line_segment(
+                            [rect.right_top() + egui::vec2(-margin, margin), rect.left_bottom() + egui::vec2(margin, -margin)],
+                            stroke,
+                        );
+                    }
+                    if response.clicked() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+            });
+        });
+
         egui::SidePanel::left("controls")
             .resizable(true)
             .default_width(250.0)
