@@ -1,5 +1,9 @@
 //! Adapter for typesetting Typst content into Frames for egui rendering.
 
+mod convert;
+
+pub use convert::frame_to_display_list;
+
 use ecow::eco_format;
 use typst::diag::{FileError, FileResult, SourceResult};
 use typst::foundations::{Bytes, Datetime, Smart};
@@ -61,7 +65,6 @@ impl TypstAdapter {
             .map(|page| page.frame.clone())
             .unwrap_or_default();
 
-        eprintln!("adapter: frame size {:?}, items: {}", frame.size(), frame.items().len());
 
         Ok(MathResult { frame })
     }

@@ -16,3 +16,7 @@ typst-eval = { path = "../typst-eval" }
 typst-assets = { workspace = true }
 typst-dev-assets = { workspace = true }
 ecow = { workspace = true }
+kathy = { path = "../kathy" }
+
+[dev-dependencies]
+expect-test = "1.5"

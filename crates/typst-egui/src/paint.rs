@@ -1,11 +1,24 @@
 //! Frame painting utilities for egui.
 
+use std::fs::OpenOptions;
+use std::io::Write;
+
 use egui::{Color32, Painter, Pos2, Rect, Stroke, Vec2};
 use epaint::Shape;
 use typst_library::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
 use typst_library::visualize::{
     Color, ColorSpace, CurveItem, Geometry, Paint, Shape as TypstShape,
 };
+
+fn log(msg: &str) {
+    let path = std::path::Path::new(".local/log/paint.log");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{}", msg);
+    }
+}
 
 /// Configuration for painting Typst frames.
 #[derive(Debug, Clone, Copy)]
@@ -104,16 +117,16 @@ fn paint_frame_inner(painter: &Painter, origin: Pos2, frame: &Frame, state: Stat
 
         match item {
             FrameItem::Group(group) => {
-                eprintln!("paint: Group with {} items", group.frame.items().len());
+                log(&format!("paint: Group with {} items", group.frame.items().len()));
                 let state = state.pre_concat(group.transform);
                 paint_frame_inner(painter, origin, &group.frame, state);
             }
             FrameItem::Text(text) => {
-                eprintln!("paint: Text '{}' at {:?}", text.text, pos);
+                log(&format!("paint: Text '{}' at {:?}", text.text, pos));
                 paint_text(painter, origin, text, state);
             }
             FrameItem::Shape(shape, _span) => {
-                eprintln!("paint: Shape {:?}", shape.geometry);
+                log(&format!("paint: Shape {:?}", shape.geometry));
                 paint_shape(painter, origin, shape, state);
             }
             FrameItem::Image(_image, _size, _span) => {
@@ -136,36 +149,19 @@ fn paint_text(
     state: State,
 ) {
     let color = paint_to_color32(&text.fill);
-    eprintln!("paint_text: color={:?}, fill={:?}", color, text.fill);
-    // Force red for debugging
-    let color = Color32::RED;
     let font_size = (text.size.to_pt() as f32) * state.scale;
+    let screen_pos = state.to_screen(Point::zero(), origin);
 
-    // Position glyphs individually for better accuracy
-    let mut x = Abs::zero();
-    for glyph in &text.glyphs {
-        let x_offset = glyph.x_offset.at(text.size);
-        let y_offset = glyph.y_offset.at(text.size);
+    // Debug: draw a marker at the text position
+    painter.circle_filled(screen_pos, 3.0, Color32::GREEN);
 
-        // Get the character(s) for this glyph
-        let range = glyph.range();
-        let glyph_text = &text.text[range.clone()];
-
-        if !glyph_text.is_empty() {
-            let pos = Point::new(x + x_offset, -y_offset);
-            let screen_pos = state.to_screen(pos, origin);
-
-            painter.text(
-                screen_pos,
-                egui::Align2::LEFT_BOTTOM,
-                glyph_text,
-                egui::FontId::proportional(font_size),
-                color,
-            );
-        }
-
-        x += glyph.x_advance.at(text.size);
-    }
+    painter.text(
+        screen_pos,
+        egui::Align2::LEFT_BOTTOM,
+        &text.text.to_string(),
+        egui::FontId::proportional(font_size),
+        color,
+    );
 }
 
 /// Paint a Typst Shape.

@@ -26,3 +26,4 @@ package-lock.json
 # Nix
 /result
 .direnv/
+.local/

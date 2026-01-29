@@ -1,0 +1,15 @@
+[package]
+name = "kathy"
+version = "0.1.0"
+edition = "2021"
+description = "Low-level display list for 2D rendering"
+publish = false
+
+[lib]
+name = "kathy"
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]
+expect-test = "1.5"
