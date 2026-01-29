@@ -11,8 +11,8 @@ path = "src/lib.rs"
 [dependencies]
 egui = "0.31"
 epaint = "0.31"
+kathy = { path = "../kathy" }
 typst-adapter = { path = "../typst-adapter" }
-typst-library = { path = "../typst-library" }
 
 [dev-dependencies]
 eframe = { version = "0.31", default-features = true }

@@ -1,7 +1,7 @@
 //! Demo app for rendering Typst formulas in egui.
 
 use eframe::egui;
-use typst_egui::{paint_frame, PaintConfig, TypstAdapter};
+use typst_egui::{frame_to_display_list, paint_display_list, PaintConfig, TypstAdapter};
 
 const MATH_FONT: &[u8] = include_bytes!("../../../../husky/assets/fonts/NewCMMath-Regular.otf");
 
@@ -23,7 +23,8 @@ fn main() -> eframe::Result<()> {
                 "NewCMMath".to_owned(),
                 std::sync::Arc::new(egui::FontData::from_static(MATH_FONT)),
             );
-            fonts.families
+            fonts
+                .families
                 .entry(egui::FontFamily::Proportional)
                 .or_default()
                 .insert(0, "NewCMMath".to_owned());
@@ -59,17 +60,23 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 ui.heading("typst-egui");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Draw X using lines (no font dependency)
-                    let (rect, response) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
                     if ui.is_rect_visible(rect) {
                         let stroke = egui::Stroke::new(1.5, ui.visuals().text_color());
                         let margin = 5.0;
                         ui.painter().line_segment(
-                            [rect.left_top() + egui::vec2(margin, margin), rect.right_bottom() - egui::vec2(margin, margin)],
+                            [
+                                rect.left_top() + egui::vec2(margin, margin),
+                                rect.right_bottom() - egui::vec2(margin, margin),
+                            ],
                             stroke,
                         );
                         ui.painter().line_segment(
-                            [rect.right_top() + egui::vec2(-margin, margin), rect.left_bottom() + egui::vec2(margin, -margin)],
+                            [
+                                rect.right_top() + egui::vec2(-margin, margin),
+                                rect.left_bottom() + egui::vec2(margin, -margin),
+                            ],
                             stroke,
                         );
                     }
@@ -100,36 +107,46 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ctx, |ui| {
             let rect = ui.max_rect();
             let painter = ui.painter_at(rect);
-
-            // Add some padding
             let origin = rect.min + egui::vec2(20.0, 20.0);
 
             if !self.input.trim().is_empty() {
                 match self.adapter.typeset_formula(self.input.trim(), self.display_mode) {
                     Ok(result) => {
-                        // Debug: show frame size and bounds
-                        let size = result.frame.size();
-                        let scale = self.scale;
+                        // Convert to kathy DisplayList
+                        let display_list = frame_to_display_list(&result.frame);
+
+                        // Debug info
                         ui.painter().text(
                             origin + egui::vec2(0.0, -15.0),
                             egui::Align2::LEFT_BOTTOM,
-                            format!("Frame: {:.1}x{:.1}pt, items: {}", size.x.to_pt(), size.y.to_pt(), result.frame.items().len()),
+                            format!(
+                                "DisplayList: {:.1}x{:.1}pt, {} items",
+                                display_list.width,
+                                display_list.height,
+                                display_list.items.len()
+                            ),
                             egui::FontId::proportional(12.0),
                             egui::Color32::GRAY,
                         );
-                        // Draw frame bounds
-                        let frame_rect = egui::Rect::from_min_size(
-                            origin,
-                            egui::vec2(size.x.to_pt() as f32 * scale, size.y.to_pt() as f32 * scale),
-                        );
-                        painter.rect_stroke(frame_rect, 0.0, egui::Stroke::new(1.0, egui::Color32::RED), egui::StrokeKind::Outside);
 
-                        paint_frame(
-                            &painter,
+                        // Draw bounds
+                        let scale = self.scale;
+                        let bounds = egui::Rect::from_min_size(
                             origin,
-                            &result.frame,
-                            PaintConfig { scale },
+                            egui::vec2(
+                                display_list.width as f32 * scale,
+                                display_list.height as f32 * scale,
+                            ),
                         );
+                        painter.rect_stroke(
+                            bounds,
+                            0.0,
+                            egui::Stroke::new(1.0, egui::Color32::RED),
+                            egui::StrokeKind::Outside,
+                        );
+
+                        // Render
+                        paint_display_list(&painter, origin, &display_list, PaintConfig { scale });
                     }
                     Err(diags) => {
                         panic!("Typst error: {:?}", diags);

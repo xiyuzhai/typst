@@ -5110,8 +5110,8 @@ dependencies = [
  "eframe",
  "egui",
  "epaint",
+ "kathy",
  "typst-adapter",
- "typst-library",
 ]
 
 [[package]]
