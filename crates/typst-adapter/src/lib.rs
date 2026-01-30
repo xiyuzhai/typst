@@ -12,6 +12,15 @@ mod to_chow;
 pub use convert::frame_to_display_list;
 pub use to_chow::typst_to_chow;
 
+/// Layout a math formula using the chow pipeline.
+///
+/// Pipeline: typst source → parse_math → chow ast → layout → kathy
+pub fn layout_math_formula(formula: &str, config: &chow::LayoutConfig) -> kathy::DisplayList {
+    let node = typst_syntax::parse_math(formula);
+    let expr = to_chow::typst_to_chow(&node);
+    chow::layout(&expr, config)
+}
+
 use ecow::eco_format;
 use typst::diag::{FileError, FileResult, SourceResult};
 use typst::foundations::{Bytes, Datetime, Smart};

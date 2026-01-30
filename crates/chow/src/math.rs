@@ -188,11 +188,12 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Vec<kathy::Item> {
 
             for e in exprs {
                 let sub_items = layout_expr(e, ctx);
+                let sub_width = items_width(&sub_items);
                 // Offset items by cursor_x
                 for item in sub_items {
                     items.push(offset_item(item, cursor_x, 0.0));
                 }
-                cursor_x += items_width(&items);
+                cursor_x += sub_width;
             }
             items
         }

@@ -207,20 +207,29 @@ mod tests {
     fn test_simple_x() {
         let node = parse_math("x");
         let expr = typst_to_chow(&node);
-        println!("{:#?}", expr);
+        println!("chow: {:#?}", expr);
+
+        let kathy = chow::layout(&expr, &chow::LayoutConfig::default());
+        println!("kathy: {:#?}", kathy);
     }
 
     #[test]
     fn test_x_squared() {
         let node = parse_math("x^2");
         let expr = typst_to_chow(&node);
-        println!("{:#?}", expr);
+        println!("chow: {:#?}", expr);
+
+        let kathy = chow::layout(&expr, &chow::LayoutConfig::default());
+        println!("kathy: {:#?}", kathy);
     }
 
     #[test]
     fn test_equation() {
         let node = parse_math("x^2 + y^2 = z^2");
         let expr = typst_to_chow(&node);
-        println!("{:#?}", expr);
+        println!("chow: {:#?}", expr);
+
+        let kathy = chow::layout(&expr, &chow::LayoutConfig::default());
+        println!("kathy: {:#?}", kathy);
     }
 }
