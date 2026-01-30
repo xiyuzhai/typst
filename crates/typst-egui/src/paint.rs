@@ -25,17 +25,27 @@ pub fn paint_display_list(
     config: PaintConfig,
 ) {
     let scale = config.scale;
+    let bg_color = painter.ctx().style().visuals.panel_fill;
 
     for item in &list.items {
         match item {
             Item::Text { x, y, text, font_size, color } => {
                 let pos = origin + Vec2::new(*x as f32 * scale, *y as f32 * scale);
+                let fg_color = rgba_to_color32(*color);
+
+                // Assert text is visible against background
+                assert!(
+                    fg_color != bg_color,
+                    "Text color {:?} same as background {:?}! Text '{}' would be invisible.",
+                    fg_color, bg_color, text
+                );
+
                 painter.text(
                     pos,
-                    egui::Align2::LEFT_BOTTOM,
+                    egui::Align2::LEFT_TOP,
                     text,
                     egui::FontId::proportional(*font_size as f32 * scale),
-                    rgba_to_color32(*color),
+                    fg_color,
                 );
             }
             Item::Rect { x, y, width, height, fill, stroke } => {

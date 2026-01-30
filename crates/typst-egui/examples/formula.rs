@@ -30,6 +30,9 @@ fn main() -> eframe::Result<()> {
                 .insert(0, "NewCMMath".to_owned());
             cc.egui_ctx.set_fonts(fonts);
 
+            // Use light mode so black text is visible
+            cc.egui_ctx.set_visuals(egui::Visuals::light());
+
             Ok(Box::new(App::new()))
         }),
     )

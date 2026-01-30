@@ -5,16 +5,118 @@ use typst::layout::{Frame, FrameItem, Point, Transform};
 use typst::visualize::{ColorSpace, CurveItem, Geometry, Paint};
 
 /// Convert a Typst Frame to a kathy DisplayList.
+/// Coordinates are normalized to start at (0, 0) for the content bounding box.
 pub fn frame_to_display_list(frame: &Frame) -> DisplayList {
-    let size = frame.size();
     let mut items = Vec::new();
-
     convert_frame(frame, Transform::identity(), &mut items);
 
+    if items.is_empty() {
+        return DisplayList::default();
+    }
+
+    // Compute bounding box of all items
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for item in &items {
+        let (x, y) = item_position(item);
+        min_x = min_x.min(x);
+        min_y = min_y.min(y);
+        max_x = max_x.max(x + item_width(item));
+        max_y = max_y.max(y + item_height(item));
+    }
+
+    // Offset all items to start at (0, 0)
+    for item in &mut items {
+        offset_item(item, -min_x, -min_y);
+    }
+
     DisplayList {
-        width: size.x.to_pt(),
-        height: size.y.to_pt(),
+        width: max_x - min_x,
+        height: max_y - min_y,
         items,
+    }
+}
+
+fn item_position(item: &Item) -> (f64, f64) {
+    match item {
+        Item::Text { x, y, .. } => (*x, *y),
+        Item::Rect { x, y, .. } => (*x, *y),
+        Item::Line { x1, y1, .. } => (*x1, *y1),
+        Item::Path { commands, .. } => commands
+            .first()
+            .map(|c| match c {
+                PathCmd::MoveTo(x, y) => (*x, *y),
+                _ => (0.0, 0.0),
+            })
+            .unwrap_or((0.0, 0.0)),
+        Item::Circle { cx, cy, r, .. } => (*cx - r, *cy - r),
+    }
+}
+
+fn item_width(item: &Item) -> f64 {
+    match item {
+        Item::Text { font_size, text, .. } => *font_size * text.len() as f64 * 0.6, // rough estimate
+        Item::Rect { width, .. } => *width,
+        Item::Line { x1, x2, .. } => (x2 - x1).abs(),
+        Item::Path { .. } => 0.0,
+        Item::Circle { r, .. } => *r * 2.0,
+    }
+}
+
+fn item_height(item: &Item) -> f64 {
+    match item {
+        Item::Text { font_size, .. } => *font_size,
+        Item::Rect { height, .. } => *height,
+        Item::Line { y1, y2, .. } => (y2 - y1).abs(),
+        Item::Path { .. } => 0.0,
+        Item::Circle { r, .. } => *r * 2.0,
+    }
+}
+
+fn offset_item(item: &mut Item, dx: f64, dy: f64) {
+    match item {
+        Item::Text { x, y, .. } => {
+            *x += dx;
+            *y += dy;
+        }
+        Item::Rect { x, y, .. } => {
+            *x += dx;
+            *y += dy;
+        }
+        Item::Line { x1, y1, x2, y2, .. } => {
+            *x1 += dx;
+            *y1 += dy;
+            *x2 += dx;
+            *y2 += dy;
+        }
+        Item::Path { commands, .. } => {
+            for cmd in commands {
+                match cmd {
+                    PathCmd::MoveTo(x, y) | PathCmd::LineTo(x, y) => {
+                        *x += dx;
+                        *y += dy;
+                    }
+                    PathCmd::CubicTo(c1x, c1y, c2x, c2y, x, y) => {
+                        *c1x += dx;
+                        *c1y += dy;
+                        *c2x += dx;
+                        *c2y += dy;
+                        *x += dx;
+                        *y += dy;
+                    }
+                    PathCmd::QuadTo(cx, cy, x, y) => {
+                        *cx += dx;
+                        *cy += dy;
+                        *x += dx;
+                        *y += dy;
+                    }
+                    PathCmd::Close => {}
+                }
+            }
+        }
+        Item::Circle { cx, cy, .. } => {
+            *cx += dx;
+            *cy += dy;
+        }
     }
 }
 
@@ -160,12 +262,12 @@ mod tests {
     fn test_simple_x() {
         check("x", expect![[r#"
             DisplayList {
-                width: 595.2755905511812,
-                height: 147.1322834645669,
+                width: 28.80000000000001,
+                height: 12.0,
                 items: [
                     Text {
-                        x: 294.33779527559057,
-                        y: 76.15814173228347,
+                        x: 0.0,
+                        y: 0.0,
                         text: "𝑥",
                         font_size: 12.0,
                         color: Rgba {
@@ -183,12 +285,12 @@ mod tests {
     fn test_equation() {
         check("x^2 + y^2 = z^2", expect![[r#"
             DisplayList {
-                width: 595.2755905511812,
-                height: 150.99468971456693,
+                width: 88.64850000000001,
+                height: 16.80000000000001,
                 items: [
                     Text {
-                        x: 259.24405308809054,
-                        y: 77.93254798228347,
+                        x: 0.0,
+                        y: 4.800000000000011,
                         text: "𝑥",
                         font_size: 12.0,
                         color: Rgba {
@@ -199,8 +301,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 265.8440530880905,
-                        y: 73.13254798228346,
+                        x: 6.599999999999966,
+                        y: 0.0,
                         text: "2",
                         font_size: 8.4,
                         color: Rgba {
@@ -211,8 +313,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 279.4617041297572,
-                        y: 77.93254798228347,
+                        x: 20.21765104166667,
+                        y: 4.800000000000011,
                         text: "+",
                         font_size: 12.0,
                         color: Rgba {
@@ -223,8 +325,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 288.9369645464239,
-                        y: 77.93254798228347,
+                        x: 29.692911458333356,
+                        y: 4.800000000000011,
                         text: "𝑦",
                         font_size: 12.0,
                         color: Rgba {
@@ -235,8 +337,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 294.88896454642384,
-                        y: 73.13254798228346,
+                        x: 35.6449114583333,
+                        y: 0.0,
                         text: "2",
                         font_size: 8.4,
                         color: Rgba {
@@ -247,8 +349,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 309.17328225475717,
-                        y: 77.93254798228347,
+                        x: 49.92922916666663,
+                        y: 4.800000000000011,
                         text: "=",
                         font_size: 12.0,
                         color: Rgba {
@@ -259,8 +361,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 319.09255308809054,
-                        y: 77.93254798228347,
+                        x: 59.8485,
+                        y: 4.800000000000011,
                         text: "𝑧",
                         font_size: 12.0,
                         color: Rgba {
@@ -271,8 +373,8 @@ mod tests {
                         },
                     },
                     Text {
-                        x: 325.0805530880905,
-                        y: 73.13254798228346,
+                        x: 65.83649999999994,
+                        y: 0.0,
                         text: "2",
                         font_size: 8.4,
                         color: Rgba {
