@@ -778,6 +778,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7588475145507237ded760e52bf2f1085495245502033756d28ea72ade0e498b"
 
 [[package]]
+name = "chow"
+version = "0.1.0"
+dependencies = [
+ "kathy",
+ "smallvec",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.39"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2579,6 +2587,7 @@ name = "kathy"
 version = "0.1.0"
 dependencies = [
  "expect-test",
+ "smallvec",
 ]
 
 [[package]]
@@ -5013,15 +5022,18 @@ dependencies = [
 name = "typst-adapter"
 version = "0.1.0"
 dependencies = [
+ "chow",
  "ecow",
  "expect-test",
  "kathy",
+ "smallvec",
  "typst",
  "typst-assets",
  "typst-dev-assets",
  "typst-eval",
  "typst-layout",
  "typst-library",
+ "typst-syntax",
 ]
 
 [[package]]

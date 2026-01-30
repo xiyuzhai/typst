@@ -1,156 +1,79 @@
 //! Convert Typst Frame to kathy DisplayList.
 
 use kathy::{DisplayList, Item, PathCmd, Rgba, Stroke};
-use typst::layout::{Frame, FrameItem, Point, Transform};
+use typst::layout::{Frame, FrameItem, Point, Size, Transform};
 use typst::visualize::{ColorSpace, CurveItem, Geometry, Paint};
 
 /// Convert a Typst Frame to a kathy DisplayList.
-/// Coordinates are normalized to start at (0, 0) for the content bounding box.
 pub fn frame_to_display_list(frame: &Frame) -> DisplayList {
-    let mut items = Vec::new();
-    convert_frame(frame, Transform::identity(), &mut items);
-
-    if items.is_empty() {
-        return DisplayList::default();
-    }
-
-    // Compute bounding box of all items
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for item in &items {
-        let (x, y) = item_position(item);
-        min_x = min_x.min(x);
-        min_y = min_y.min(y);
-        max_x = max_x.max(x + item_width(item));
-        max_y = max_y.max(y + item_height(item));
-    }
-
-    // Offset all items to start at (0, 0)
-    for item in &mut items {
-        offset_item(item, -min_x, -min_y);
-    }
+    let size = frame.size();
+    let items = convert_frame(frame);
 
     DisplayList {
-        width: max_x - min_x,
-        height: max_y - min_y,
+        width: size.x.to_pt(),
+        height: size.y.to_pt(),
         items,
     }
 }
 
-fn item_position(item: &Item) -> (f64, f64) {
-    match item {
-        Item::Text { x, y, .. } => (*x, *y),
-        Item::Rect { x, y, .. } => (*x, *y),
-        Item::Line { x1, y1, .. } => (*x1, *y1),
-        Item::Path { commands, .. } => commands
-            .first()
-            .map(|c| match c {
-                PathCmd::MoveTo(x, y) => (*x, *y),
-                _ => (0.0, 0.0),
-            })
-            .unwrap_or((0.0, 0.0)),
-        Item::Circle { cx, cy, r, .. } => (*cx - r, *cy - r),
-    }
-}
+/// Convert a Typst Frame to a list of kathy Items.
+/// Groups become nested Boxes, preserving the recursive structure.
+fn convert_frame(frame: &Frame) -> Vec<Item> {
+    let mut items = Vec::new();
 
-fn item_width(item: &Item) -> f64 {
-    match item {
-        Item::Text { font_size, text, .. } => *font_size * text.len() as f64 * 0.6, // rough estimate
-        Item::Rect { width, .. } => *width,
-        Item::Line { x1, x2, .. } => (x2 - x1).abs(),
-        Item::Path { .. } => 0.0,
-        Item::Circle { r, .. } => *r * 2.0,
-    }
-}
-
-fn item_height(item: &Item) -> f64 {
-    match item {
-        Item::Text { font_size, .. } => *font_size,
-        Item::Rect { height, .. } => *height,
-        Item::Line { y1, y2, .. } => (y2 - y1).abs(),
-        Item::Path { .. } => 0.0,
-        Item::Circle { r, .. } => *r * 2.0,
-    }
-}
-
-fn offset_item(item: &mut Item, dx: f64, dy: f64) {
-    match item {
-        Item::Text { x, y, .. } => {
-            *x += dx;
-            *y += dy;
-        }
-        Item::Rect { x, y, .. } => {
-            *x += dx;
-            *y += dy;
-        }
-        Item::Line { x1, y1, x2, y2, .. } => {
-            *x1 += dx;
-            *y1 += dy;
-            *x2 += dx;
-            *y2 += dy;
-        }
-        Item::Path { commands, .. } => {
-            for cmd in commands {
-                match cmd {
-                    PathCmd::MoveTo(x, y) | PathCmd::LineTo(x, y) => {
-                        *x += dx;
-                        *y += dy;
-                    }
-                    PathCmd::CubicTo(c1x, c1y, c2x, c2y, x, y) => {
-                        *c1x += dx;
-                        *c1y += dy;
-                        *c2x += dx;
-                        *c2y += dy;
-                        *x += dx;
-                        *y += dy;
-                    }
-                    PathCmd::QuadTo(cx, cy, x, y) => {
-                        *cx += dx;
-                        *cy += dy;
-                        *x += dx;
-                        *y += dy;
-                    }
-                    PathCmd::Close => {}
-                }
-            }
-        }
-        Item::Circle { cx, cy, .. } => {
-            *cx += dx;
-            *cy += dy;
-        }
-    }
-}
-
-fn convert_frame(frame: &Frame, transform: Transform, items: &mut Vec<Item>) {
     for (pos, item) in frame.items() {
-        let transform = transform.pre_concat(Transform::translate(pos.x, pos.y));
+        let x = pos.x.to_pt();
+        let y = pos.y.to_pt();
 
         match item {
             FrameItem::Group(group) => {
-                let transform = transform.pre_concat(group.transform);
-                convert_frame(&group.frame, transform, items);
+                // Convert group to a nested Box
+                let child_items = convert_frame(&group.frame);
+                let size = group.frame.size();
+
+                // Apply group's transform to position
+                let transformed_pos = apply_transform(Point::zero(), &group.transform);
+
+                items.push(Item::Box {
+                    x: x + transformed_pos.x.to_pt(),
+                    y: y + transformed_pos.y.to_pt(),
+                    width: size.x.to_pt(),
+                    height: size.y.to_pt(),
+                    items: child_items,
+                });
             }
-            FrameItem::Text(text) => {
-                let pos = apply_transform(Point::zero(), &transform);
-                let color = paint_to_rgba(&text.fill);
-                let font_size = text.size.to_pt();
+            FrameItem::Text(text_item) => {
+                let color = paint_to_rgba(&text_item.fill);
+                let font_size = text_item.size.to_pt();
                 // Typst positions text at baseline; convert to top position
                 // Ascent is approximately 80% of font size for typical fonts
                 let ascent = font_size * 0.8;
 
-                items.push(Item::Text {
-                    x: pos.x.to_pt(),
-                    y: pos.y.to_pt() - ascent,
-                    text: text.text.to_string(),
-                    font_size,
-                    color,
-                });
+                // Emit each glyph separately with its exact position from Typst
+                let mut cursor_x = 0.0;
+                for glyph in &text_item.glyphs {
+                    let chars: smallvec::SmallVec<[char; 2]> =
+                        text_item.text[glyph.range()].chars().collect();
+                    let x_offset = glyph.x_offset.at(text_item.size).to_pt();
+                    let x_advance = glyph.x_advance.at(text_item.size).to_pt();
+
+                    items.push(Item::Glyph {
+                        x: x + cursor_x + x_offset,
+                        y: y - ascent,
+                        chars,
+                        font_size,
+                        advance: x_advance,
+                        color,
+                    });
+
+                    cursor_x += x_advance;
+                }
             }
             FrameItem::Shape(shape, _span) => match &shape.geometry {
                 Geometry::Rect(size) => {
-                    let pos = apply_transform(Point::zero(), &transform);
                     items.push(Item::Rect {
-                        x: pos.x.to_pt(),
-                        y: pos.y.to_pt(),
+                        x,
+                        y,
                         width: size.x.to_pt(),
                         height: size.y.to_pt(),
                         fill: shape.fill.as_ref().map(paint_to_rgba),
@@ -161,14 +84,12 @@ fn convert_frame(frame: &Frame, transform: Transform, items: &mut Vec<Item>) {
                     });
                 }
                 Geometry::Line(end) => {
-                    let start = apply_transform(Point::zero(), &transform);
-                    let end = apply_transform(*end, &transform);
                     if let Some(s) = &shape.stroke {
                         items.push(Item::Line {
-                            x1: start.x.to_pt(),
-                            y1: start.y.to_pt(),
-                            x2: end.x.to_pt(),
-                            y2: end.y.to_pt(),
+                            x1: x,
+                            y1: y,
+                            x2: x + end.x.to_pt(),
+                            y2: y + end.y.to_pt(),
                             stroke: Stroke {
                                 width: s.thickness.to_pt(),
                                 color: paint_to_rgba(&s.paint),
@@ -182,26 +103,19 @@ fn convert_frame(frame: &Frame, transform: Transform, items: &mut Vec<Item>) {
                         .iter()
                         .map(|cmd| match cmd {
                             CurveItem::Move(p) => {
-                                let p = apply_transform(*p, &transform);
-                                PathCmd::MoveTo(p.x.to_pt(), p.y.to_pt())
+                                PathCmd::MoveTo(x + p.x.to_pt(), y + p.y.to_pt())
                             }
                             CurveItem::Line(p) => {
-                                let p = apply_transform(*p, &transform);
-                                PathCmd::LineTo(p.x.to_pt(), p.y.to_pt())
+                                PathCmd::LineTo(x + p.x.to_pt(), y + p.y.to_pt())
                             }
-                            CurveItem::Cubic(c1, c2, p) => {
-                                let c1 = apply_transform(*c1, &transform);
-                                let c2 = apply_transform(*c2, &transform);
-                                let p = apply_transform(*p, &transform);
-                                PathCmd::CubicTo(
-                                    c1.x.to_pt(),
-                                    c1.y.to_pt(),
-                                    c2.x.to_pt(),
-                                    c2.y.to_pt(),
-                                    p.x.to_pt(),
-                                    p.y.to_pt(),
-                                )
-                            }
+                            CurveItem::Cubic(c1, c2, p) => PathCmd::CubicTo(
+                                x + c1.x.to_pt(),
+                                y + c1.y.to_pt(),
+                                x + c2.x.to_pt(),
+                                y + c2.y.to_pt(),
+                                x + p.x.to_pt(),
+                                y + p.y.to_pt(),
+                            ),
                             CurveItem::Close => PathCmd::Close,
                         })
                         .collect();
@@ -222,6 +136,8 @@ fn convert_frame(frame: &Frame, transform: Transform, items: &mut Vec<Item>) {
             FrameItem::Link(_, _) | FrameItem::Tag(_) => {}
         }
     }
+
+    items
 }
 
 fn apply_transform(p: Point, t: &Transform) -> Point {
@@ -266,14 +182,17 @@ mod tests {
     fn test_simple_x() {
         check("x", expect![[r#"
             DisplayList {
-                width: 28.80000000000001,
-                height: 12.0,
+                width: 595.2755905511812,
+                height: 147.1322834645669,
                 items: [
-                    Text {
-                        x: 0.0,
-                        y: 0.0,
-                        text: "𝑥",
+                    Glyph {
+                        x: 294.33779527559057,
+                        y: 66.55814173228347,
+                        chars: [
+                            '𝑥',
+                        ],
                         font_size: 12.0,
+                        advance: 6.6000000000000005,
                         color: Rgba {
                             r: 0,
                             g: 0,
@@ -289,104 +208,136 @@ mod tests {
     fn test_equation() {
         check("x^2 + y^2 = z^2", expect![[r#"
             DisplayList {
-                width: 88.64850000000001,
-                height: 13.920000000000016,
+                width: 595.2755905511812,
+                height: 150.99468971456693,
                 items: [
-                    Text {
-                        x: 0.0,
-                        y: 1.920000000000016,
-                        text: "𝑥",
-                        font_size: 12.0,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 6.599999999999966,
-                        y: 0.0,
-                        text: "2",
-                        font_size: 8.4,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 20.21765104166667,
-                        y: 1.920000000000016,
-                        text: "+",
-                        font_size: 12.0,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 29.692911458333356,
-                        y: 1.920000000000016,
-                        text: "𝑦",
-                        font_size: 12.0,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 35.6449114583333,
-                        y: 0.0,
-                        text: "2",
-                        font_size: 8.4,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 49.92922916666663,
-                        y: 1.920000000000016,
-                        text: "=",
-                        font_size: 12.0,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 59.8485,
-                        y: 1.920000000000016,
-                        text: "𝑧",
-                        font_size: 12.0,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
-                    },
-                    Text {
-                        x: 65.83649999999994,
-                        y: 0.0,
-                        text: "2",
-                        font_size: 8.4,
-                        color: Rgba {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 255,
-                        },
+                    Box {
+                        x: 259.24405308809054,
+                        y: 70.86614173228347,
+                        width: 76.78748437499999,
+                        height: 9.262406249999998,
+                        items: [
+                            Glyph {
+                                x: 0.0,
+                                y: -2.5335937500000014,
+                                chars: [
+                                    '𝑥',
+                                ],
+                                font_size: 12.0,
+                                advance: 6.6000000000000005,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 6.6000000000000005,
+                                y: -4.453593750000001,
+                                chars: [
+                                    '2',
+                                ],
+                                font_size: 8.4,
+                                advance: 10.458984375,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 20.217651041666667,
+                                y: -2.5335937500000014,
+                                chars: [
+                                    '+',
+                                ],
+                                font_size: 12.0,
+                                advance: 6.80859375,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 29.69291145833333,
+                                y: -2.5335937500000014,
+                                chars: [
+                                    '𝑦',
+                                ],
+                                font_size: 12.0,
+                                advance: 5.952,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 35.64491145833333,
+                                y: -4.453593750000001,
+                                chars: [
+                                    '2',
+                                ],
+                                font_size: 8.4,
+                                advance: 10.458984375,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 49.929229166666666,
+                                y: -2.5335937500000014,
+                                chars: [
+                                    '=',
+                                ],
+                                font_size: 12.0,
+                                advance: 6.5859375,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 59.848499999999994,
+                                y: -2.5335937500000014,
+                                chars: [
+                                    '𝑧',
+                                ],
+                                font_size: 12.0,
+                                advance: 5.988,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                            Glyph {
+                                x: 65.83649999999999,
+                                y: -4.453593750000001,
+                                chars: [
+                                    '2',
+                                ],
+                                font_size: 8.4,
+                                advance: 10.458984375,
+                                color: Rgba {
+                                    r: 0,
+                                    g: 0,
+                                    b: 0,
+                                    a: 255,
+                                },
+                            },
+                        ],
                     },
                 ],
             }"#]]);

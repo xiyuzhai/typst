@@ -10,6 +10,7 @@ name = "kathy"
 path = "src/lib.rs"
 
 [dependencies]
+smallvec = "1.13"
 
 [dev-dependencies]
 expect-test = "1.5"

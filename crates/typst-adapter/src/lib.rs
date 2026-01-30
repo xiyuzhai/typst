@@ -1,8 +1,16 @@
 //! Adapter for typesetting Typst content into Frames for egui rendering.
+//!
+//! # Pipeline
+//!
+//! ```text
+//! typst source → typst ast → chow ast → kathy → egui
+//! ```
 
 mod convert;
+mod to_chow;
 
 pub use convert::frame_to_display_list;
+pub use to_chow::typst_to_chow;
 
 use ecow::eco_format;
 use typst::diag::{FileError, FileResult, SourceResult};

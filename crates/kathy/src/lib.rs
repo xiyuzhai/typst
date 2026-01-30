@@ -4,6 +4,20 @@
 //! Designed for easy rendering in immediate-mode UIs like egui.
 //!
 //! Similar to text galley but more general - supports text, shapes, paths, SVG, etc.
+//!
+//! # Coordinate System
+//!
+//! - Origin (0, 0) is at **top-left**
+//! - X increases to the **right**
+//! - Y increases **downward**
+//! - Units are **points** (1 point = 1/72 inch)
+//!
+//! # Rendering at Different Proportions
+//!
+//! The `width` and `height` fields define the logical bounding box. When rendering:
+//! - Use uniform scaling (same scale for X and Y) to preserve proportions
+//! - If you scale X and Y differently, the content will be distorted
+//! - The `PaintConfig::scale` in typst-egui applies uniform scaling
 
 /// A display list - a flat sequence of items to draw.
 #[derive(Debug, Clone, Default)]
@@ -16,15 +30,31 @@ pub struct DisplayList {
     pub items: Vec<Item>,
 }
 
-/// A single drawable item with absolute position.
+/// A single drawable item with position relative to parent.
 #[derive(Debug, Clone)]
 pub enum Item {
-    /// Text at a position
-    Text {
+    /// A nested box containing child items.
+    /// Positions of children are relative to this box's origin.
+    Box {
         x: f64,
         y: f64,
-        text: String,
+        width: f64,
+        height: f64,
+        items: Vec<Item>,
+    },
+    /// A single glyph at a position.
+    ///
+    /// A glyph is one visual unit from the font. Usually one char, but can be
+    /// multiple chars for ligatures (e.g., "fi" → one glyph) or multi-byte UTF-8.
+    Glyph {
+        x: f64,
+        y: f64,
+        /// The character(s) this glyph represents. Usually 1 char, but can be
+        /// 2+ for ligatures.
+        chars: smallvec::SmallVec<[char; 2]>,
         font_size: f64,
+        /// Actual glyph advance from Typst's font metrics (cursor movement)
+        advance: f64,
         color: Rgba,
     },
     /// Filled/stroked rectangle

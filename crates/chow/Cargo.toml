@@ -1,0 +1,21 @@
+[package]
+name = "chow"
+version = "0.1.0"
+edition = "2021"
+description = "Universal layout frontend for math/document rendering"
+publish = false
+
+# Architecture:
+# typst source → typst ast → chow ast → kathy
+# tex source   → tex ast   → chow ast → kathy
+#
+# chow = universal layout AST (handles layout logic)
+# kathy = universal display list (handles rendering)
+
+[lib]
+name = "chow"
+path = "src/lib.rs"
+
+[dependencies]
+kathy = { path = "../kathy" }
+smallvec = "1.13"

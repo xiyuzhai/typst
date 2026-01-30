@@ -27,11 +27,28 @@ pub fn paint_display_list(
     let scale = config.scale;
     let bg_color = painter.ctx().style().visuals.panel_fill;
 
-    for item in &list.items {
+    paint_items(painter, origin, &list.items, scale, bg_color);
+}
+
+/// Recursively paint items.
+fn paint_items(
+    painter: &Painter,
+    origin: Pos2,
+    items: &[Item],
+    scale: f32,
+    bg_color: Color32,
+) {
+    for item in items {
         match item {
-            Item::Text { x, y, text, font_size, color } => {
+            Item::Box { x, y, items: children, .. } => {
+                // Recursively paint children with offset origin
+                let box_origin = origin + Vec2::new(*x as f32 * scale, *y as f32 * scale);
+                paint_items(painter, box_origin, children, scale, bg_color);
+            }
+            Item::Glyph { x, y, chars, font_size, color, .. } => {
                 let pos = origin + Vec2::new(*x as f32 * scale, *y as f32 * scale);
                 let fg_color = rgba_to_color32(*color);
+                let text: String = chars.iter().collect();
 
                 // Assert text is visible against background
                 assert!(
@@ -43,7 +60,7 @@ pub fn paint_display_list(
                 painter.text(
                     pos,
                     egui::Align2::LEFT_TOP,
-                    text,
+                    &text,
                     egui::FontId::proportional(*font_size as f32 * scale),
                     fg_color,
                 );

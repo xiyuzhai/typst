@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 typst = { path = "../typst" }
+typst-syntax = { path = "../typst-syntax" }
 typst-layout = { path = "../typst-layout" }
 typst-library = { path = "../typst-library" }
 typst-eval = { path = "../typst-eval" }
@@ -17,6 +18,8 @@ typst-assets = { workspace = true }
 typst-dev-assets = { workspace = true }
 ecow = { workspace = true }
 kathy = { path = "../kathy" }
+chow = { path = "../chow" }
+smallvec = "1.13"
 
 [dev-dependencies]
 expect-test = "1.5"
