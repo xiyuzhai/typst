@@ -1,11 +1,25 @@
-//! Math layout AST.
+//! Math AST (Abstract Syntax Tree).
 //!
 //! This module defines a universal AST for math expressions.
 //! Mirrors Typst's MathKind structure but is source-agnostic.
 //!
-//! Pipeline:
-//!   typst source → typst ast → chow ast → kathy
-//!   tex source   → tex ast   → chow ast → kathy
+//! # Pipeline
+//!
+//! ```text
+//! typst source → typst ast → chow ast (font styles) → kathy (layout with fonts)
+//! tex source   → tex ast   → chow ast (font styles) → kathy (layout with fonts)
+//! ```
+//!
+//! # CRITICAL: chow does NOT do layout
+//!
+//! - chow = AST with font STYLES (mathbb, mathcal, etc.)
+//! - kathy = display list with actual FONTS (does layout)
+//!
+//! Layout requires font metrics from OpenType MATH table.
+//! Since chow has no font access, layout MUST happen in kathy.
+//!
+//! The `layout()` function in this file is BROKEN and should be removed.
+//! It was a mistake to put layout here.
 
 use smallvec::SmallVec;
 
@@ -170,6 +184,12 @@ impl LayoutCtx {
 }
 
 /// Layout a math expression to a kathy DisplayList.
+///
+/// # TODO: FIX BROKEN LAYOUT
+///
+/// Current implementation uses MADE-UP VALUES for positioning.
+/// This is WRONG. Must be rewritten to follow Typst's math layout exactly.
+/// See `crates/typst-layout/src/math/attach.rs` for correct script positioning.
 pub fn layout(expr: &MathExpr, config: &LayoutConfig) -> kathy::DisplayList {
     let mut ctx = LayoutCtx::new(config.clone());
     let items = layout_expr(expr, &mut ctx);
@@ -211,6 +231,10 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Vec<kathy::Item> {
         }
 
         MathExpr::Scripts(scripts) => {
+            // FIXME: This entire section uses MADE-UP VALUES!
+            // Must be rewritten to follow typst-layout/src/math/attach.rs
+            // The correct values come from OpenType MATH table parameters.
+
             // Layout base
             let base_items = layout_expr(&scripts.base, ctx);
             let base_width = items_width(&base_items);
@@ -221,7 +245,7 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Vec<kathy::Item> {
                 ctx.enter_script();
                 let items = layout_expr(sup, ctx);
                 ctx.exit_script();
-                // Position: right of base, raised
+                // FIXME: -base_height * 0.5 is WRONG! See attach.rs for correct calculation.
                 let sup_shift = -base_height * 0.5;
                 items.into_iter()
                     .map(|i| offset_item(i, base_width, sup_shift))
@@ -235,7 +259,7 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Vec<kathy::Item> {
                 ctx.enter_script();
                 let items = layout_expr(sub, ctx);
                 ctx.exit_script();
-                // Position: right of base, lowered
+                // FIXME: base_height * 0.2 is WRONG! See attach.rs for correct calculation.
                 let sub_shift = base_height * 0.2;
                 items.into_iter()
                     .map(|i| offset_item(i, base_width, sub_shift))
