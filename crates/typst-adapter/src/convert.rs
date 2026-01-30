@@ -132,12 +132,16 @@ fn convert_frame(frame: &Frame, transform: Transform, items: &mut Vec<Item>) {
             FrameItem::Text(text) => {
                 let pos = apply_transform(Point::zero(), &transform);
                 let color = paint_to_rgba(&text.fill);
+                let font_size = text.size.to_pt();
+                // Typst positions text at baseline; convert to top position
+                // Ascent is approximately 80% of font size for typical fonts
+                let ascent = font_size * 0.8;
 
                 items.push(Item::Text {
                     x: pos.x.to_pt(),
-                    y: pos.y.to_pt(),
+                    y: pos.y.to_pt() - ascent,
                     text: text.text.to_string(),
-                    font_size: text.size.to_pt(),
+                    font_size,
                     color,
                 });
             }
@@ -286,11 +290,11 @@ mod tests {
         check("x^2 + y^2 = z^2", expect![[r#"
             DisplayList {
                 width: 88.64850000000001,
-                height: 16.80000000000001,
+                height: 13.920000000000016,
                 items: [
                     Text {
                         x: 0.0,
-                        y: 4.800000000000011,
+                        y: 1.920000000000016,
                         text: "𝑥",
                         font_size: 12.0,
                         color: Rgba {
@@ -314,7 +318,7 @@ mod tests {
                     },
                     Text {
                         x: 20.21765104166667,
-                        y: 4.800000000000011,
+                        y: 1.920000000000016,
                         text: "+",
                         font_size: 12.0,
                         color: Rgba {
@@ -326,7 +330,7 @@ mod tests {
                     },
                     Text {
                         x: 29.692911458333356,
-                        y: 4.800000000000011,
+                        y: 1.920000000000016,
                         text: "𝑦",
                         font_size: 12.0,
                         color: Rgba {
@@ -350,7 +354,7 @@ mod tests {
                     },
                     Text {
                         x: 49.92922916666663,
-                        y: 4.800000000000011,
+                        y: 1.920000000000016,
                         text: "=",
                         font_size: 12.0,
                         color: Rgba {
@@ -362,7 +366,7 @@ mod tests {
                     },
                     Text {
                         x: 59.8485,
-                        y: 4.800000000000011,
+                        y: 1.920000000000016,
                         text: "𝑧",
                         font_size: 12.0,
                         color: Rgba {
