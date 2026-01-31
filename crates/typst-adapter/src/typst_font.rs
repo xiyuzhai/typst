@@ -103,4 +103,76 @@ impl MathFont for TypstMathFont<'_> {
     fn space_after_script(&self) -> f64 {
         self.font.math().space_after_script.get()
     }
+
+    // Fraction constants
+
+    fn axis_height(&self) -> f64 {
+        self.font.math().axis_height.get()
+    }
+
+    fn fraction_rule_thickness(&self) -> f64 {
+        self.font.math().fraction_rule_thickness.get()
+    }
+
+    fn fraction_numerator_display_style_shift_up(&self) -> f64 {
+        self.font.math().fraction_numerator_display_style_shift_up.get()
+    }
+
+    fn fraction_numerator_shift_up(&self) -> f64 {
+        self.font.math().fraction_numerator_shift_up.get()
+    }
+
+    fn fraction_denominator_display_style_shift_down(&self) -> f64 {
+        self.font.math().fraction_denominator_display_style_shift_down.get()
+    }
+
+    fn fraction_denominator_shift_down(&self) -> f64 {
+        self.font.math().fraction_denominator_shift_down.get()
+    }
+
+    fn fraction_num_display_style_gap_min(&self) -> f64 {
+        self.font.math().fraction_num_display_style_gap_min.get()
+    }
+
+    fn fraction_numerator_gap_min(&self) -> f64 {
+        self.font.math().fraction_numerator_gap_min.get()
+    }
+
+    fn fraction_denom_display_style_gap_min(&self) -> f64 {
+        self.font.math().fraction_denom_display_style_gap_min.get()
+    }
+
+    fn fraction_denominator_gap_min(&self) -> f64 {
+        self.font.math().fraction_denominator_gap_min.get()
+    }
+
+    // Radical constants
+
+    fn radical_rule_thickness(&self) -> f64 {
+        self.font.math().radical_rule_thickness.get()
+    }
+
+    fn radical_display_style_vertical_gap(&self) -> f64 {
+        self.font.math().radical_display_style_vertical_gap.get()
+    }
+
+    fn radical_vertical_gap(&self) -> f64 {
+        self.font.math().radical_vertical_gap.get()
+    }
+
+    fn radical_extra_ascender(&self) -> f64 {
+        self.font.math().radical_extra_ascender.get()
+    }
+
+    fn radical_kern_before_degree(&self) -> f64 {
+        self.font.math().radical_kern_before_degree.get()
+    }
+
+    fn radical_kern_after_degree(&self) -> f64 {
+        self.font.math().radical_kern_after_degree.get()
+    }
+
+    fn radical_degree_bottom_raise_percent(&self) -> f64 {
+        self.font.math().radical_degree_bottom_raise_percent
+    }
 }

@@ -63,4 +63,59 @@ pub trait MathFont {
 
     /// Extra space after scripts (before pre-scripts, after post-scripts) (in em).
     fn space_after_script(&self) -> f64;
+
+    // ========== OpenType MATH constants for fractions (in em units) ==========
+
+    /// Height of the math axis (center of operators like + and =) (in em).
+    fn axis_height(&self) -> f64;
+
+    /// Thickness of the fraction bar (in em).
+    fn fraction_rule_thickness(&self) -> f64;
+
+    /// Shift up for numerator in display style (in em).
+    fn fraction_numerator_display_style_shift_up(&self) -> f64;
+
+    /// Shift up for numerator in non-display style (in em).
+    fn fraction_numerator_shift_up(&self) -> f64;
+
+    /// Shift down for denominator in display style (in em).
+    fn fraction_denominator_display_style_shift_down(&self) -> f64;
+
+    /// Shift down for denominator in non-display style (in em).
+    fn fraction_denominator_shift_down(&self) -> f64;
+
+    /// Minimum gap between numerator and fraction bar in display style (in em).
+    fn fraction_num_display_style_gap_min(&self) -> f64;
+
+    /// Minimum gap between numerator and fraction bar in non-display style (in em).
+    fn fraction_numerator_gap_min(&self) -> f64;
+
+    /// Minimum gap between fraction bar and denominator in display style (in em).
+    fn fraction_denom_display_style_gap_min(&self) -> f64;
+
+    /// Minimum gap between fraction bar and denominator in non-display style (in em).
+    fn fraction_denominator_gap_min(&self) -> f64;
+
+    // ========== OpenType MATH constants for radicals (in em units) ==========
+
+    /// Thickness of the radical rule (overbar) (in em).
+    fn radical_rule_thickness(&self) -> f64;
+
+    /// Vertical gap between radicand and radical rule in display style (in em).
+    fn radical_display_style_vertical_gap(&self) -> f64;
+
+    /// Vertical gap between radicand and radical rule in non-display style (in em).
+    fn radical_vertical_gap(&self) -> f64;
+
+    /// Extra ascender above the radical rule (in em).
+    fn radical_extra_ascender(&self) -> f64;
+
+    /// Kern before the degree (index) of a radical (in em).
+    fn radical_kern_before_degree(&self) -> f64;
+
+    /// Kern after the degree (index) of a radical (in em).
+    fn radical_kern_after_degree(&self) -> f64;
+
+    /// Percentage to raise the degree bottom (0.0 to 1.0).
+    fn radical_degree_bottom_raise_percent(&self) -> f64;
 }

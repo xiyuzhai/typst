@@ -4,8 +4,8 @@
 //! Script positioning follows Typst's typst-layout/src/math/scripts.rs exactly.
 
 use crate::font::MathFont;
-use crate::{DisplayList, Item, Rgba};
-use chow::math::{MathExpr, ScriptsExpr};
+use crate::{DisplayList, Item, Rgba, Stroke};
+use chow::math::{FencedExpr, FracExpr, MathExpr, RadicalExpr, ScriptsExpr};
 use smallvec::SmallVec;
 
 /// Layout configuration.
@@ -17,6 +17,8 @@ pub struct LayoutConfig {
     pub script_ratio: f64,
     /// Script-script size ratio (typically 0.5).
     pub script_script_ratio: f64,
+    /// Whether we're in display style (centered, larger fractions).
+    pub display_style: bool,
 }
 
 impl Default for LayoutConfig {
@@ -25,6 +27,7 @@ impl Default for LayoutConfig {
             font_size: 12.0,
             script_ratio: 0.7,
             script_script_ratio: 0.5,
+            display_style: true,
         }
     }
 }
@@ -59,12 +62,15 @@ struct LayoutCtx<'a> {
     depth: u8,
     /// Whether we're in cramped mode (superscripts are lower).
     cramped: bool,
+    /// Whether we're in display style (affects fractions, limits, etc.).
+    display_style: bool,
 }
 
 impl<'a> LayoutCtx<'a> {
     fn new(font: &'a dyn MathFont, config: LayoutConfig) -> Self {
         let size = config.font_size;
-        Self { font, config, size, depth: 0, cramped: false }
+        let display_style = config.display_style;
+        Self { font, config, size, depth: 0, cramped: false, display_style }
     }
 
     fn enter_script(&mut self) {
@@ -75,12 +81,15 @@ impl<'a> LayoutCtx<'a> {
             self.size = self.config.font_size * self.config.script_script_ratio;
             self.depth = 2;
         }
+        // Scripts are always in non-display style
+        self.display_style = false;
     }
 
     fn exit_script(&mut self) {
         if self.depth == 1 {
             self.size = self.config.font_size;
             self.depth = 0;
+            self.display_style = self.config.display_style;
         } else if self.depth == 2 {
             self.size = self.config.font_size * self.config.script_ratio;
             self.depth = 1;
@@ -90,6 +99,11 @@ impl<'a> LayoutCtx<'a> {
     /// Scale an em-relative value to points at current size.
     fn scale(&self, value_em: f64) -> f64 {
         value_em * self.size
+    }
+
+    /// Check if we're in display style.
+    fn is_display(&self) -> bool {
+        self.display_style
     }
 }
 
@@ -186,9 +200,9 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Fragment {
         MathExpr::Group(exprs) => layout_group(exprs, ctx),
         MathExpr::Glyph(glyph) => layout_glyph(&glyph.chars, ctx),
         MathExpr::Scripts(scripts) => layout_scripts(scripts, ctx),
-        MathExpr::Frac(_) => todo!("Fraction layout"),
-        MathExpr::Radical(_) => todo!("Radical layout"),
-        MathExpr::Fenced(_) => todo!("Fenced layout"),
+        MathExpr::Frac(frac) => layout_frac(frac, ctx),
+        MathExpr::Radical(radical) => layout_radical(radical, ctx),
+        MathExpr::Fenced(fenced) => layout_fenced(fenced, ctx),
         MathExpr::Space(_) => Fragment {
             items: vec![],
             width: 0.0,
@@ -464,5 +478,285 @@ fn offset_item(item: Item, dx: f64, dy: f64) -> Item {
             }).collect();
             Item::Path { commands, fill, stroke }
         }
+    }
+}
+
+/// Layout a fraction (numerator over denominator).
+/// Follows Typst's typst-layout/src/math/fraction.rs
+fn layout_frac(frac: &FracExpr, ctx: &mut LayoutCtx) -> Fragment {
+    // Layout numerator and denominator
+    // Fractions switch to non-display style for their contents
+    let saved_display = ctx.display_style;
+    ctx.display_style = false;
+
+    let num = layout_expr(&frac.numerator, ctx);
+    let denom = layout_expr(&frac.denominator, ctx);
+
+    ctx.display_style = saved_display;
+
+    // Get font metrics
+    let axis = ctx.scale(ctx.font.axis_height());
+    let thickness = ctx.scale(ctx.font.fraction_rule_thickness());
+
+    let (shift_up, shift_down, num_min, denom_min) = if ctx.is_display() {
+        (
+            ctx.scale(ctx.font.fraction_numerator_display_style_shift_up()),
+            ctx.scale(ctx.font.fraction_denominator_display_style_shift_down()),
+            ctx.scale(ctx.font.fraction_num_display_style_gap_min()),
+            ctx.scale(ctx.font.fraction_denom_display_style_gap_min()),
+        )
+    } else {
+        (
+            ctx.scale(ctx.font.fraction_numerator_shift_up()),
+            ctx.scale(ctx.font.fraction_denominator_shift_down()),
+            ctx.scale(ctx.font.fraction_numerator_gap_min()),
+            ctx.scale(ctx.font.fraction_denominator_gap_min()),
+        )
+    };
+
+    // Calculate gaps (ensuring minimums)
+    // num_gap = distance from num bottom to fraction bar top
+    // denom_gap = distance from fraction bar bottom to denom top
+    let num_gap = (shift_up - (axis + thickness / 2.0) - num.descent).max(num_min);
+    let denom_gap = (shift_down + (axis - thickness / 2.0) - denom.ascent).max(denom_min);
+
+    // Calculate dimensions
+    let line_width = num.width.max(denom.width);
+    let width = line_width;
+    let _height = num.ascent + num.descent + num_gap + thickness + denom_gap + denom.ascent + denom.descent;
+
+    // Positions (in fragment coords where baseline is at y=0)
+    // The fraction bar is centered on the math axis
+    let bar_y = axis; // center of bar relative to baseline
+    let num_baseline_y = bar_y - thickness / 2.0 - num_gap - num.descent;
+    let denom_baseline_y = bar_y + thickness / 2.0 + denom_gap + denom.ascent;
+
+    // Ascent = distance from baseline to top
+    let ascent = -num_baseline_y + num.ascent;
+    let descent = denom_baseline_y + denom.descent;
+
+    // Build items
+    let mut items = Vec::new();
+
+    // Numerator (centered)
+    let num_x = (width - num.width) / 2.0;
+    for item in num.items {
+        items.push(offset_item(item, num_x, num_baseline_y));
+    }
+
+    // Fraction bar
+    items.push(Item::Line {
+        x1: 0.0,
+        y1: -axis, // relative to baseline, y increases down
+        x2: line_width,
+        y2: -axis,
+        stroke: Stroke::new(thickness, Rgba::BLACK),
+    });
+
+    // Denominator (centered)
+    let denom_x = (width - denom.width) / 2.0;
+    for item in denom.items {
+        items.push(offset_item(item, denom_x, denom_baseline_y));
+    }
+
+    Fragment {
+        items,
+        width,
+        ascent,
+        descent,
+        base_ascent: ascent,
+        base_descent: descent,
+        is_text_like: false,
+    }
+}
+
+/// Layout a radical (square root or nth root).
+/// Simplified version - draws a basic √ symbol without glyph stretching.
+fn layout_radical(radical: &RadicalExpr, ctx: &mut LayoutCtx) -> Fragment {
+    // Layout the radicand (content under the root)
+    let radicand = layout_expr(&radical.radicand, ctx);
+
+    // Get font metrics
+    let thickness = ctx.scale(ctx.font.radical_rule_thickness());
+    let gap = if ctx.is_display() {
+        ctx.scale(ctx.font.radical_display_style_vertical_gap())
+    } else {
+        ctx.scale(ctx.font.radical_vertical_gap())
+    };
+    let extra_ascender = ctx.scale(ctx.font.radical_extra_ascender());
+
+    // Calculate dimensions
+    // The radical symbol width - simplified as a proportion of height
+    let radical_height = radicand.ascent + radicand.descent + gap + thickness;
+    let radical_width = radical_height * 0.6; // Approximate width of √ symbol
+
+    let total_width = radical_width + radicand.width;
+    let overbar_y = -(radicand.ascent + gap + thickness / 2.0);
+
+    // Ascent includes the overbar and extra ascender
+    let ascent = radicand.ascent + gap + thickness + extra_ascender;
+    let descent = radicand.descent;
+
+    let mut items = Vec::new();
+
+    // Draw simplified radical symbol using lines
+    // The radical consists of: a small hook, a descending line, and an ascending line
+    let hook_x = 0.0;
+    let hook_y = -radicand.ascent * 0.5; // Middle of radicand
+    let valley_x = radical_width * 0.3;
+    let valley_y = descent; // Bottom
+    let peak_x = radical_width;
+    let peak_y = overbar_y;
+
+    // Hook (small horizontal part)
+    items.push(Item::Line {
+        x1: hook_x,
+        y1: hook_y,
+        x2: hook_x + radical_width * 0.1,
+        y2: hook_y,
+        stroke: Stroke::new(thickness * 0.7, Rgba::BLACK),
+    });
+
+    // Descending line (from hook to valley)
+    items.push(Item::Line {
+        x1: hook_x + radical_width * 0.1,
+        y1: hook_y,
+        x2: valley_x,
+        y2: valley_y,
+        stroke: Stroke::new(thickness * 0.7, Rgba::BLACK),
+    });
+
+    // Ascending line (from valley to peak) - thicker
+    items.push(Item::Line {
+        x1: valley_x,
+        y1: valley_y,
+        x2: peak_x,
+        y2: peak_y,
+        stroke: Stroke::new(thickness, Rgba::BLACK),
+    });
+
+    // Overbar (horizontal line over radicand)
+    items.push(Item::Line {
+        x1: peak_x,
+        y1: overbar_y,
+        x2: total_width,
+        y2: overbar_y,
+        stroke: Stroke::new(thickness, Rgba::BLACK),
+    });
+
+    // Radicand content
+    for item in radicand.items {
+        items.push(offset_item(item, radical_width, 0.0));
+    }
+
+    // Handle index (for nth roots) if present
+    if let Some(ref index_expr) = radical.index {
+        ctx.enter_script();
+        let index = layout_expr(index_expr, ctx);
+        ctx.exit_script();
+
+        let kern_before = ctx.scale(ctx.font.radical_kern_before_degree());
+        let kern_after = ctx.scale(ctx.font.radical_kern_after_degree());
+        let raise_percent = ctx.font.radical_degree_bottom_raise_percent();
+
+        // Position index above and to the left of the radical
+        let index_x = kern_before;
+        let shift_up = raise_percent * (ascent - descent) + index.descent;
+        let index_y = -shift_up - index.ascent + index.descent;
+
+        for item in index.items {
+            items.push(offset_item(item, index_x, index_y));
+        }
+
+        // Adjust width to include index
+        let new_width = (kern_before + index.width + kern_after).max(0.0) + total_width;
+
+        // Shift all existing items to make room for index
+        let shift_x = (kern_before + index.width + kern_after).max(0.0);
+        let items: Vec<Item> = items
+            .into_iter()
+            .map(|item| offset_item(item, shift_x, 0.0))
+            .collect();
+
+        return Fragment {
+            items,
+            width: new_width,
+            ascent: ascent.max(shift_up + index.ascent),
+            descent,
+            base_ascent: ascent,
+            base_descent: descent,
+            is_text_like: false,
+        };
+    }
+
+    Fragment {
+        items,
+        width: total_width,
+        ascent,
+        descent,
+        base_ascent: ascent,
+        base_descent: descent,
+        is_text_like: false,
+    }
+}
+
+/// Layout a fenced expression (parentheses, brackets, etc.).
+/// Simplified version - uses fixed-size delimiters without stretching.
+fn layout_fenced(fenced: &FencedExpr, ctx: &mut LayoutCtx) -> Fragment {
+    // Layout the content
+    let content = layout_expr(&fenced.content, ctx);
+
+    // Get delimiter glyphs
+    let open_char = fenced.open.unwrap_or('(');
+    let close_char = fenced.close.unwrap_or(')');
+
+    // Layout delimiters as glyphs
+    let mut open_chars: SmallVec<[char; 2]> = SmallVec::new();
+    open_chars.push(open_char);
+    let open = layout_glyph(&open_chars, ctx);
+
+    let mut close_chars: SmallVec<[char; 2]> = SmallVec::new();
+    close_chars.push(close_char);
+    let close = layout_glyph(&close_chars, ctx);
+
+    // For now, use fixed-size delimiters (no stretching)
+    // TODO: Implement delimiter stretching for tall content
+
+    // Calculate total width
+    let width = open.width + content.width + close.width;
+
+    // Use the maximum ascent/descent from content and delimiters
+    let ascent = content.ascent.max(open.ascent).max(close.ascent);
+    let descent = content.descent.max(open.descent).max(close.descent);
+
+    // Build items
+    let mut items = Vec::new();
+
+    // Opening delimiter
+    let mut cursor_x = 0.0;
+    for item in open.items {
+        items.push(offset_item(item, cursor_x, 0.0));
+    }
+    cursor_x += open.width;
+
+    // Content
+    for item in content.items {
+        items.push(offset_item(item, cursor_x, 0.0));
+    }
+    cursor_x += content.width;
+
+    // Closing delimiter
+    for item in close.items {
+        items.push(offset_item(item, cursor_x, 0.0));
+    }
+
+    Fragment {
+        items,
+        width,
+        ascent,
+        descent,
+        base_ascent: content.base_ascent,
+        base_descent: content.base_descent,
+        is_text_like: false,
     }
 }
