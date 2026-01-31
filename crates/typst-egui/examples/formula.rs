@@ -1,6 +1,8 @@
 //! Demo app for rendering Typst formulas in egui.
 
 use eframe::egui;
+use typst::foundations::Bytes;
+use typst::text::Font;
 use typst_egui::{layout_math_formula, paint_display_list, LayoutConfig, PaintConfig};
 
 const MATH_FONT: &[u8] = include_bytes!("../../../../husky/assets/fonts/NewCMMath-Regular.otf");
@@ -13,11 +15,14 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    // Load Typst font for layout
+    let typst_font = Font::new(Bytes::new(MATH_FONT), 0).expect("Failed to load math font");
+
     eframe::run_native(
         "typst-egui formula demo",
         options,
-        Box::new(|cc| {
-            // Load math font
+        Box::new(move |cc| {
+            // Load math font for egui rendering
             let mut fonts = egui::FontDefinitions::default();
             fonts.font_data.insert(
                 "NewCMMath".to_owned(),
@@ -33,7 +38,7 @@ fn main() -> eframe::Result<()> {
             // Use light mode so black text is visible
             cc.egui_ctx.set_visuals(egui::Visuals::light());
 
-            Ok(Box::new(App::new()))
+            Ok(Box::new(App::new(typst_font.clone())))
         }),
     )
 }
@@ -42,14 +47,16 @@ struct App {
     input: String,
     scale: f32,
     layout_config: LayoutConfig,
+    font: Font,
 }
 
 impl App {
-    fn new() -> Self {
+    fn new(font: Font) -> Self {
         Self {
             input: "x^2 + y^2 = z^2".to_string(),
             scale: 2.0,
             layout_config: LayoutConfig::default(),
+            font,
         }
     }
 }
@@ -114,8 +121,9 @@ impl eframe::App for App {
             let origin = rect.min + egui::vec2(20.0, 40.0);
 
             if !self.input.trim().is_empty() {
-                // Use new chow pipeline
-                let display_list = layout_math_formula(self.input.trim(), &self.layout_config);
+                // Use new chow → kathy pipeline with font
+                let display_list =
+                    layout_math_formula(self.input.trim(), &self.font, &self.layout_config);
 
                 // Debug info
                 ui.painter().text(

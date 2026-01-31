@@ -2,6 +2,10 @@
 
 ## CRITICAL LESSONS LEARNED
 
+### NEVER RUN THE DEMO YOURSELF
+
+Leave running `cargo run --example formula -p typst-egui` to the user. Only build, don't run.
+
 ### NEVER MAKE UP LAYOUT VALUES
 
 **FAILURE:** When implementing superscript positioning in chow, I made up arbitrary values like `-base_height * 0.5` without looking at Typst's actual implementation. This is WRONG.

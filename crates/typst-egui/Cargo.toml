@@ -17,3 +17,4 @@ typst-adapter = { path = "../typst-adapter" }
 
 [dev-dependencies]
 eframe = { version = "0.31", default-features = true }
+typst = { path = "../typst" }

@@ -3,22 +3,30 @@
 //! # Pipeline
 //!
 //! ```text
-//! typst source → typst ast → chow ast → kathy → egui
+//! typst source → typst ast → chow ast → kathy (layout with fonts) → egui
 //! ```
 
 mod convert;
 mod to_chow;
+mod typst_font;
 
 pub use convert::frame_to_display_list;
+pub use kathy::LayoutConfig;
 pub use to_chow::typst_to_chow;
+pub use typst_font::TypstMathFont;
 
-/// Layout a math formula using the chow pipeline.
+/// Layout a math formula using the chow → kathy pipeline.
 ///
-/// Pipeline: typst source → parse_math → chow ast → layout → kathy
-pub fn layout_math_formula(formula: &str, config: &chow::LayoutConfig) -> kathy::DisplayList {
+/// Pipeline: typst source → parse_math → chow ast → kathy layout → display list
+pub fn layout_math_formula(
+    formula: &str,
+    font: &Font,
+    config: &LayoutConfig,
+) -> kathy::DisplayList {
     let node = typst_syntax::parse_math(formula);
     let expr = to_chow::typst_to_chow(&node);
-    chow::layout(&expr, config)
+    let math_font = TypstMathFont::new(font);
+    kathy::layout(&expr, &math_font, config)
 }
 
 use ecow::eco_format;

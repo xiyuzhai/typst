@@ -10,6 +10,7 @@ name = "kathy"
 path = "src/lib.rs"
 
 [dependencies]
+chow = { path = "../chow" }
 smallvec = "1.13"
 
 [dev-dependencies]

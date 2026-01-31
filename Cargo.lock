@@ -781,7 +781,6 @@ checksum = "7588475145507237ded760e52bf2f1085495245502033756d28ea72ade0e498b"
 name = "chow"
 version = "0.1.0"
 dependencies = [
- "kathy",
  "smallvec",
 ]
 
@@ -2586,6 +2585,7 @@ dependencies = [
 name = "kathy"
 version = "0.1.0"
 dependencies = [
+ "chow",
  "expect-test",
  "smallvec",
 ]
@@ -5027,6 +5027,7 @@ dependencies = [
  "expect-test",
  "kathy",
  "smallvec",
+ "ttf-parser",
  "typst",
  "typst-assets",
  "typst-dev-assets",
@@ -5124,6 +5125,7 @@ dependencies = [
  "egui",
  "epaint",
  "kathy",
+ "typst",
  "typst-adapter",
 ]
 

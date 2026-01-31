@@ -2,20 +2,19 @@
 name = "chow"
 version = "0.1.0"
 edition = "2021"
-description = "Universal layout frontend for math/document rendering"
+description = "Math AST - universal frontend for math rendering"
 publish = false
 
 # Architecture:
-# typst source → typst ast → chow ast → kathy
-# tex source   → tex ast   → chow ast → kathy
+# typst source → typst ast → chow ast → kathy (layout with fonts)
+# tex source   → tex ast   → chow ast → kathy (layout with fonts)
 #
-# chow = universal layout AST (handles layout logic)
-# kathy = universal display list (handles rendering)
+# chow = AST only (font styles, NO layout)
+# kathy = layout with fonts → display list
 
 [lib]
 name = "chow"
 path = "src/lib.rs"
 
 [dependencies]
-kathy = { path = "../kathy" }
 smallvec = "1.13"

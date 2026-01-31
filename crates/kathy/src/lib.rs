@@ -1,9 +1,16 @@
-//! Kathy - Immediate-mode display list for 2D rendering.
+//! Kathy - Immediate-mode display list for 2D rendering with font support.
 //!
 //! A simple, flat, purely logical representation of things to be drawn.
 //! Designed for easy rendering in immediate-mode UIs like egui.
 //!
 //! Similar to text galley but more general - supports text, shapes, paths, SVG, etc.
+//!
+//! # Architecture
+//!
+//! kathy = chow AST + fonts → positioned display list
+//!
+//! - **chow**: Math AST with font styles (mathbb, mathcal, etc.)
+//! - **kathy**: Display list with actual fonts, does layout using OpenType MATH table
 //!
 //! # Coordinate System
 //!
@@ -18,6 +25,12 @@
 //! - Use uniform scaling (same scale for X and Y) to preserve proportions
 //! - If you scale X and Y differently, the content will be distorted
 //! - The `PaintConfig::scale` in typst-egui applies uniform scaling
+
+mod font;
+mod layout;
+
+pub use font::MathFont;
+pub use layout::{layout, LayoutConfig};
 
 /// A display list - a flat sequence of items to draw.
 #[derive(Debug, Clone, Default)]
