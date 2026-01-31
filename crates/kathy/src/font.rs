@@ -8,6 +8,15 @@
 /// All metrics are in **em units** (relative to font size).
 /// To get actual point size: `value_em * font_size_pt`.
 pub trait MathFont {
+    // ========== Font-level metrics (in em units) ==========
+
+    /// Font ascender - maximum ascent for any glyph (in em).
+    /// Used for consistent text box positioning.
+    fn font_ascender(&self) -> f64;
+
+    /// Font descender - maximum descent for any glyph (in em, positive value).
+    fn font_descender(&self) -> f64;
+
     // ========== Glyph metrics (in em units) ==========
 
     /// Horizontal advance width for a glyph (in em).

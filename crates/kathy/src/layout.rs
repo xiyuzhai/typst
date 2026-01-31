@@ -1,7 +1,7 @@
 //! Layout engine for math expressions.
 //!
 //! Takes chow AST + MathFont → DisplayList with correct positioning.
-//! Script positioning follows Typst's typst-layout/src/math/scripts.rs.
+//! Script positioning follows Typst's typst-layout/src/math/scripts.rs exactly.
 
 use crate::font::MathFont;
 use crate::{DisplayList, Item, Rgba};
@@ -30,20 +30,23 @@ impl Default for LayoutConfig {
 }
 
 /// A laid out fragment with metrics.
+/// Follows Typst's MathFragment structure.
 struct Fragment {
     items: Vec<Item>,
     /// Width of the fragment.
     width: f64,
-    /// Ascent (distance from baseline to top, positive).
+    /// Total ascent (distance from baseline to top, positive).
     ascent: f64,
-    /// Descent (distance from baseline to bottom, positive).
+    /// Total descent (distance from baseline to bottom, positive).
     descent: f64,
-}
-
-impl Fragment {
-    fn height(&self) -> f64 {
-        self.ascent + self.descent
-    }
+    /// Base ascent - ascent of just the base element, not including scripts.
+    /// Used for script positioning.
+    base_ascent: f64,
+    /// Base descent - descent of just the base element, not including scripts.
+    base_descent: f64,
+    /// Whether this is a text-like fragment (single glyph or simple text).
+    /// Text-like fragments use simpler script positioning.
+    is_text_like: bool,
 }
 
 /// Layout context.
@@ -54,12 +57,14 @@ struct LayoutCtx<'a> {
     size: f64,
     /// Current script depth (0 = normal, 1 = script, 2 = scriptscript).
     depth: u8,
+    /// Whether we're in cramped mode (superscripts are lower).
+    cramped: bool,
 }
 
 impl<'a> LayoutCtx<'a> {
     fn new(font: &'a dyn MathFont, config: LayoutConfig) -> Self {
         let size = config.font_size;
-        Self { font, config, size, depth: 0 }
+        Self { font, config, size, depth: 0, cramped: false }
     }
 
     fn enter_script(&mut self) {
@@ -159,8 +164,7 @@ fn compute_items_bounds(items: &[Item]) -> (f64, f64, f64, f64) {
 fn item_bounds(item: &Item) -> (f64, f64, f64, f64) {
     match item {
         Item::Glyph { x, y, font_size, advance, .. } => {
-            // Glyph y is now the TOP of the glyph (for egui LEFT_TOP alignment)
-            // Height is approximately font_size (ascent + descent)
+            // Glyph y is the TOP of the glyph (for egui LEFT_TOP alignment)
             (*x, *y, *advance, *font_size)
         }
         Item::Box { x, y, width, height, .. } => (*x, *y, *width, *height),
@@ -190,6 +194,9 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Fragment {
             width: 0.0,
             ascent: 0.0,
             descent: 0.0,
+            base_ascent: 0.0,
+            base_descent: 0.0,
+            is_text_like: true,
         },
     }
 }
@@ -199,11 +206,17 @@ fn layout_group(exprs: &[MathExpr], ctx: &mut LayoutCtx) -> Fragment {
     let mut cursor_x: f64 = 0.0;
     let mut max_ascent: f64 = 0.0;
     let mut max_descent: f64 = 0.0;
+    let mut max_base_ascent: f64 = 0.0;
+    let mut max_base_descent: f64 = 0.0;
+    let mut all_text_like = true;
 
     for e in exprs {
         let frag = layout_expr(e, ctx);
         max_ascent = max_ascent.max(frag.ascent);
         max_descent = max_descent.max(frag.descent);
+        max_base_ascent = max_base_ascent.max(frag.base_ascent);
+        max_base_descent = max_base_descent.max(frag.base_descent);
+        all_text_like = all_text_like && frag.is_text_like;
 
         for item in frag.items {
             items.push(offset_item(item, cursor_x, 0.0));
@@ -216,6 +229,9 @@ fn layout_group(exprs: &[MathExpr], ctx: &mut LayoutCtx) -> Fragment {
         width: cursor_x,
         ascent: max_ascent,
         descent: max_descent,
+        base_ascent: max_base_ascent,
+        base_descent: max_base_descent,
+        is_text_like: all_text_like,
     }
 }
 
@@ -224,7 +240,11 @@ fn layout_glyph(chars: &SmallVec<[char; 2]>, ctx: &mut LayoutCtx) -> Fragment {
     let c = chars.first().copied().unwrap_or('?');
     let glyph_id = ctx.font.glyph_id(c);
 
-    let (advance, ascent, descent) = if let Some(gid) = glyph_id {
+    // Font-level ascender (for egui text box positioning)
+    let font_ascender = ctx.scale(ctx.font.font_ascender());
+    let font_descender = ctx.scale(ctx.font.font_descender());
+
+    let (advance, glyph_ascent, glyph_descent) = if let Some(gid) = glyph_id {
         (
             ctx.scale(ctx.font.glyph_advance(gid)),
             ctx.scale(ctx.font.glyph_ascent(gid)),
@@ -235,25 +255,30 @@ fn layout_glyph(chars: &SmallVec<[char; 2]>, ctx: &mut LayoutCtx) -> Fragment {
         (ctx.size * 0.55, ctx.size * 0.7, ctx.size * 0.2)
     };
 
-    // Glyph y is the TOP of the glyph (for egui LEFT_TOP alignment)
-    // Baseline is at y=0 in fragment coords, so top is at -ascent
+    // Glyph y is where egui places the TEXT BOX top (font ascender line).
+    // egui's LEFT_TOP alignment places the text box top at the given y.
+    // So we set y = -font_ascender to put baseline at y=0 in fragment coords.
+    // This ensures consistent positioning with egui's rendering model.
     Fragment {
         items: vec![Item::Glyph {
             x: 0.0,
-            y: -ascent, // top of glyph relative to baseline
+            y: -font_ascender, // text box top relative to baseline
             chars: chars.clone(),
             font_size: ctx.size,
             advance,
             color: Rgba::BLACK,
         }],
         width: advance,
-        ascent,
-        descent,
+        ascent: font_ascender,    // Use font ascender for display list bounds
+        descent: font_descender,  // Use font descender for display list bounds
+        base_ascent: glyph_ascent,   // Use glyph ascent for script positioning
+        base_descent: glyph_descent, // Use glyph descent for script positioning
+        is_text_like: true, // Single glyph is text-like
     }
 }
 
 /// Layout scripts (superscript/subscript).
-/// Follows Typst's typst-layout/src/math/scripts.rs
+/// Follows Typst's typst-layout/src/math/scripts.rs exactly.
 fn layout_scripts(scripts: &ScriptsExpr, ctx: &mut LayoutCtx) -> Fragment {
     // Layout base at current size
     let base = layout_expr(&scripts.base, ctx);
@@ -291,6 +316,8 @@ fn layout_scripts(scripts: &ScriptsExpr, ctx: &mut LayoutCtx) -> Fragment {
 
     // Position items
     let base_width = base.width;
+    let base_ascent = base.base_ascent;
+    let base_descent = base.base_descent;
     let mut items = base.items;
 
     // Position superscript: to the right of base, shifted up
@@ -314,6 +341,9 @@ fn layout_scripts(scripts: &ScriptsExpr, ctx: &mut LayoutCtx) -> Fragment {
         width: base_width + script_width,
         ascent,
         descent,
+        base_ascent, // Preserve the original base metrics
+        base_descent,
+        is_text_like: false, // Scripts are not text-like
     }
 }
 
@@ -325,8 +355,12 @@ fn compute_script_shifts(
     sup: Option<&Fragment>,
     sub: Option<&Fragment>,
 ) -> (f64, f64) {
-    // Get font metrics (already scaled to current size)
-    let sup_shift_up = ctx.scale(ctx.font.superscript_shift_up());
+    // Get font metrics scaled to current size
+    let sup_shift_up = if ctx.cramped {
+        ctx.scale(ctx.font.superscript_shift_up_cramped())
+    } else {
+        ctx.scale(ctx.font.superscript_shift_up())
+    };
     let sup_bottom_min = ctx.scale(ctx.font.superscript_bottom_min());
     let sup_drop_max = ctx.scale(ctx.font.superscript_baseline_drop_max());
     let sup_bottom_max_with_sub = ctx.scale(ctx.font.superscript_bottom_max_with_subscript());
@@ -337,20 +371,25 @@ fn compute_script_shifts(
 
     let mut shift_up: f64 = 0.0;
     let mut shift_down: f64 = 0.0;
+    let is_text_like = base.is_text_like;
 
     // Calculate superscript shift
     if let Some(sup_frag) = sup {
+        let base_ascent = base.base_ascent;
         shift_up = shift_up
             .max(sup_shift_up)
-            .max(base.ascent - sup_drop_max)
+            // For text-like bases, skip the ascent-based adjustment (Typst behavior)
+            .max(if is_text_like { 0.0 } else { base_ascent - sup_drop_max })
             .max(sup_bottom_min + sup_frag.descent);
     }
 
     // Calculate subscript shift
     if let Some(sub_frag) = sub {
+        let base_descent = base.base_descent;
         shift_down = shift_down
             .max(sub_shift_down)
-            .max(base.descent + sub_drop_min)
+            // For text-like bases, skip the descent-based adjustment (Typst behavior)
+            .max(if is_text_like { 0.0 } else { base_descent + sub_drop_min })
             .max(sub_frag.ascent - sub_top_max);
     }
 

@@ -23,6 +23,15 @@ impl<'a> TypstMathFont<'a> {
 }
 
 impl MathFont for TypstMathFont<'_> {
+    fn font_ascender(&self) -> f64 {
+        self.to_em(self.font.ttf().ascender())
+    }
+
+    fn font_descender(&self) -> f64 {
+        // descender is negative in font, we return positive
+        self.to_em(-self.font.ttf().descender())
+    }
+
     fn glyph_advance(&self, glyph_id: u16) -> f64 {
         let advance = self.font
             .ttf()
