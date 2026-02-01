@@ -525,9 +525,9 @@ fn layout_frac(frac: &FracExpr, ctx: &mut LayoutCtx) -> Fragment {
     let width = line_width;
     let _height = num.ascent + num.descent + num_gap + thickness + denom_gap + denom.ascent + denom.descent;
 
-    // Positions (in fragment coords where baseline is at y=0)
-    // The fraction bar is centered on the math axis
-    let bar_y = axis; // center of bar relative to baseline
+    // Positions (in fragment coords where baseline is at y=0, positive y = down)
+    // The fraction bar is centered on the math axis (above baseline = negative y)
+    let bar_y = -axis; // center of bar relative to baseline
     let num_baseline_y = bar_y - thickness / 2.0 - num_gap - num.descent;
     let denom_baseline_y = bar_y + thickness / 2.0 + denom_gap + denom.ascent;
 
