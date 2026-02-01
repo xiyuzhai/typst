@@ -5,7 +5,7 @@ use typst::foundations::Bytes;
 use typst::text::Font;
 use typst_egui::{layout_math_formula, paint_display_list, LayoutConfig, PaintConfig};
 
-const MATH_FONT: &[u8] = include_bytes!("../../../../husky/assets/fonts/NewCMMath-Book.otf");
+const MATH_FONT: &[u8] = include_bytes!("../../../../husky/assets/fonts/NewCMMath-Regular.otf");
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {

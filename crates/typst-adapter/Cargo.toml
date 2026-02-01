@@ -21,6 +21,7 @@ kathy = { path = "../kathy" }
 chow = { path = "../chow" }
 smallvec = "1.13"
 ttf-parser = { workspace = true }
+codex = { workspace = true }
 
 [dev-dependencies]
 expect-test = "1.5"

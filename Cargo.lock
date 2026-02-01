@@ -5023,6 +5023,7 @@ name = "typst-adapter"
 version = "0.1.0"
 dependencies = [
  "chow",
+ "codex",
  "ecow",
  "expect-test",
  "kathy",

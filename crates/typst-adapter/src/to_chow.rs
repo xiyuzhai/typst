@@ -3,6 +3,7 @@
 //! Pipeline: typst source → typst ast → chow ast → kathy
 
 use chow::{GlyphExpr, MathClass, MathExpr, ScriptsExpr};
+use codex::styling::{MathStyle, to_style};
 use smallvec::SmallVec;
 use typst_syntax::ast::{self, AstNode};
 use typst_syntax::{SyntaxKind, SyntaxNode};
@@ -55,11 +56,24 @@ fn convert_node(node: &SyntaxNode) -> MathExpr {
 fn convert_expr(expr: ast::Expr) -> MathExpr {
     match expr {
         ast::Expr::MathText(text) => {
-            let s = match text.get() {
-                ast::MathTextKind::Grapheme(s) => s.as_str(),
-                ast::MathTextKind::Number(s) => s.as_str(),
+            let (s, is_number) = match text.get() {
+                ast::MathTextKind::Grapheme(s) => (s.as_str(), false),
+                ast::MathTextKind::Number(s) => (s.as_str(), true),
             };
-            let chars: SmallVec<[char; 2]> = s.chars().collect();
+            // Numbers stay upright, letters get italic styling
+            let chars: SmallVec<[char; 2]> = if is_number {
+                s.chars().collect()
+            } else {
+                s.chars()
+                    .flat_map(|c| {
+                        if c.is_alphabetic() {
+                            to_style(c, MathStyle::Italic)
+                        } else {
+                            to_style(c, MathStyle::Plain)
+                        }
+                    })
+                    .collect()
+            };
             MathExpr::Glyph(GlyphExpr {
                 chars,
                 class: classify_text(s),
@@ -68,11 +82,25 @@ fn convert_expr(expr: ast::Expr) -> MathExpr {
 
         ast::Expr::MathIdent(ident) => {
             let s = ident.get();
-            let chars: SmallVec<[char; 2]> = s.chars().collect();
-            MathExpr::Glyph(GlyphExpr {
-                chars,
-                class: MathClass::Alphabetic,
-            })
+            // Convert Greek letter names to Unicode
+            if let Some(greek) = greek_letter(s.as_str()) {
+                // Apply math styling to Greek letters (italic by default)
+                let styled: SmallVec<[char; 2]> = to_style(greek, MathStyle::Italic).collect();
+                MathExpr::Glyph(GlyphExpr {
+                    chars: styled,
+                    class: MathClass::Alphabetic,
+                })
+            } else {
+                // Apply math styling to regular letters (italic for single letters)
+                let styled: SmallVec<[char; 2]> = s
+                    .chars()
+                    .flat_map(|c| to_style(c, MathStyle::Italic))
+                    .collect();
+                MathExpr::Glyph(GlyphExpr {
+                    chars: styled,
+                    class: MathClass::Alphabetic,
+                })
+            }
         }
 
         ast::Expr::MathAttach(attach) => {
@@ -186,15 +214,65 @@ fn classify_char(c: char) -> MathClass {
     }
 }
 
-/// Classify shorthand symbols.
-fn classify_shorthand(text: &str) -> MathClass {
-    match text {
-        "+" | "-" | "*" => MathClass::Binary,
-        "=" | "<" | ">" | "<=" | ">=" | "!=" => MathClass::Relation,
-        "(" | "[" | "{" => MathClass::Opening,
-        ")" | "]" | "}" => MathClass::Closing,
-        "," | ";" => MathClass::Punctuation,
-        _ => MathClass::Normal,
+/// Convert Greek letter names to Unicode characters.
+fn greek_letter(name: &str) -> Option<char> {
+    match name {
+        // Lowercase Greek
+        "alpha" => Some('α'),
+        "beta" => Some('β'),
+        "gamma" => Some('γ'),
+        "delta" => Some('δ'),
+        "epsilon" => Some('ε'),
+        "zeta" => Some('ζ'),
+        "eta" => Some('η'),
+        "theta" => Some('θ'),
+        "iota" => Some('ι'),
+        "kappa" => Some('κ'),
+        "lambda" => Some('λ'),
+        "mu" => Some('μ'),
+        "nu" => Some('ν'),
+        "xi" => Some('ξ'),
+        "omicron" => Some('ο'),
+        "pi" => Some('π'),
+        "rho" => Some('ρ'),
+        "sigma" => Some('σ'),
+        "tau" => Some('τ'),
+        "upsilon" => Some('υ'),
+        "phi" => Some('φ'),
+        "chi" => Some('χ'),
+        "psi" => Some('ψ'),
+        "omega" => Some('ω'),
+        // Uppercase Greek
+        "Alpha" => Some('Α'),
+        "Beta" => Some('Β'),
+        "Gamma" => Some('Γ'),
+        "Delta" => Some('Δ'),
+        "Epsilon" => Some('Ε'),
+        "Zeta" => Some('Ζ'),
+        "Eta" => Some('Η'),
+        "Theta" => Some('Θ'),
+        "Iota" => Some('Ι'),
+        "Kappa" => Some('Κ'),
+        "Lambda" => Some('Λ'),
+        "Mu" => Some('Μ'),
+        "Nu" => Some('Ν'),
+        "Xi" => Some('Ξ'),
+        "Omicron" => Some('Ο'),
+        "Pi" => Some('Π'),
+        "Rho" => Some('Ρ'),
+        "Sigma" => Some('Σ'),
+        "Tau" => Some('Τ'),
+        "Upsilon" => Some('Υ'),
+        "Phi" => Some('Φ'),
+        "Chi" => Some('Χ'),
+        "Psi" => Some('Ψ'),
+        "Omega" => Some('Ω'),
+        // Variants
+        "varepsilon" => Some('ε'),
+        "vartheta" => Some('ϑ'),
+        "varphi" => Some('φ'),
+        "varsigma" => Some('ς'),
+        _ => None,
     }
 }
 
