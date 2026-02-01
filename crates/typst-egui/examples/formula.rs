@@ -5,7 +5,7 @@ use typst::foundations::Bytes;
 use typst::text::Font;
 use typst_egui::{layout_math_formula, paint_display_list, LayoutConfig, PaintConfig};
 
-const MATH_FONT: &[u8] = include_bytes!("../../../../husky/assets/fonts/NewCMMath-Regular.otf");
+const MATH_FONT: &[u8] = include_bytes!("../../../../husky/assets/fonts/NewCMMath-Book.otf");
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -408,21 +408,21 @@ impl App {
                 ui.add_space(20.0);
             }
 
-            // Label with highlight
-            let text = egui::RichText::new(&node.label);
-            let text = if is_followed {
-                text.strong()
+            // Label (clickable, default cursor)
+            let label_text = if is_followed {
+                egui::RichText::new(&node.label).strong()
             } else {
-                text
+                egui::RichText::new(&node.label)
             };
 
-            let response = ui.selectable_label(is_followed, text);
+            // Use Button with no frame for consistent cursor
+            let button = egui::Button::new(label_text).frame(false);
+            let response = ui.add(button);
 
             // Orange border for followed item
             if is_followed {
-                let rect = response.rect.expand(2.0);
                 ui.painter().rect_stroke(
-                    rect,
+                    response.rect.expand(2.0),
                     2.0,
                     egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 165, 0)),
                     egui::StrokeKind::Outside,

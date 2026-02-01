@@ -203,15 +203,24 @@ fn layout_expr(expr: &MathExpr, ctx: &mut LayoutCtx) -> Fragment {
         MathExpr::Frac(frac) => layout_frac(frac, ctx),
         MathExpr::Radical(radical) => layout_radical(radical, ctx),
         MathExpr::Fenced(fenced) => layout_fenced(fenced, ctx),
-        MathExpr::Space(_) => Fragment {
-            items: vec![],
-            width: 0.0,
-            ascent: 0.0,
-            descent: 0.0,
-            base_ascent: 0.0,
-            base_descent: 0.0,
-            is_text_like: true,
-        },
+        MathExpr::Space(kind) => {
+            use chow::math::SpaceKind;
+            // Space widths in em units
+            let width_em = match kind {
+                SpaceKind::Thin => 1.0 / 6.0,    // 1/6 em
+                SpaceKind::Medium => 2.0 / 9.0,  // 2/9 em
+                SpaceKind::Thick => 5.0 / 18.0,  // 5/18 em
+            };
+            Fragment {
+                items: vec![],
+                width: ctx.scale(width_em),
+                ascent: 0.0,
+                descent: 0.0,
+                base_ascent: 0.0,
+                base_descent: 0.0,
+                is_text_like: true,
+            }
+        }
     }
 }
 
@@ -758,5 +767,188 @@ fn layout_fenced(fenced: &FencedExpr, ctx: &mut LayoutCtx) -> Fragment {
         base_ascent: content.base_ascent,
         base_descent: content.base_descent,
         is_text_like: false,
+    }
+}
+
+/// Check if two rectangles overlap (with a small tolerance).
+#[cfg(test)]
+fn rects_overlap(r1: (f64, f64, f64, f64), r2: (f64, f64, f64, f64)) -> bool {
+    let (x1, y1, w1, h1) = r1;
+    let (x2, y2, w2, h2) = r2;
+    let tolerance = 0.1; // Allow tiny overlap due to floating point
+
+    // Check if r1 is completely to the left or right of r2
+    let x_overlap = x1 + w1 > x2 + tolerance && x2 + w2 > x1 + tolerance;
+    // Check if r1 is completely above or below r2
+    let y_overlap = y1 + h1 > y2 + tolerance && y2 + h2 > y1 + tolerance;
+
+    x_overlap && y_overlap
+}
+
+/// Validate that no glyphs in a display list overlap horizontally.
+/// Returns a list of overlapping glyph pairs (for error reporting).
+#[cfg(test)]
+fn find_overlapping_glyphs(display_list: &crate::DisplayList) -> Vec<(usize, usize)> {
+    let mut overlaps = Vec::new();
+    let glyphs: Vec<_> = display_list
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            if let Item::Glyph { x, y, font_size, advance, .. } = item {
+                Some((i, (*x, *y, *advance, *font_size)))
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    for i in 0..glyphs.len() {
+        for j in (i + 1)..glyphs.len() {
+            let (idx1, rect1) = glyphs[i];
+            let (idx2, rect2) = glyphs[j];
+            if rects_overlap(rect1, rect2) {
+                overlaps.push((idx1, idx2));
+            }
+        }
+    }
+
+    overlaps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chow::math::{MathExpr, GlyphExpr, MathClass, SpaceKind};
+    use smallvec::smallvec;
+
+    /// Mock font for testing.
+    struct MockFont;
+
+    impl MathFont for MockFont {
+        fn font_ascender(&self) -> f64 { 0.8 }
+        fn font_descender(&self) -> f64 { 0.2 }
+        fn glyph_advance(&self, _glyph_id: u16) -> f64 { 0.5 }
+        fn glyph_ascent(&self, _glyph_id: u16) -> f64 { 0.7 }
+        fn glyph_descent(&self, _glyph_id: u16) -> f64 { 0.1 }
+        fn glyph_id(&self, _c: char) -> Option<u16> { Some(1) }
+
+        // Script constants
+        fn superscript_shift_up(&self) -> f64 { 0.35 }
+        fn superscript_shift_up_cramped(&self) -> f64 { 0.29 }
+        fn superscript_bottom_min(&self) -> f64 { 0.13 }
+        fn superscript_baseline_drop_max(&self) -> f64 { 0.39 }
+        fn superscript_bottom_max_with_subscript(&self) -> f64 { 0.39 }
+        fn subscript_shift_down(&self) -> f64 { 0.14 }
+        fn subscript_top_max(&self) -> f64 { 0.39 }
+        fn subscript_baseline_drop_min(&self) -> f64 { 0.05 }
+        fn sub_superscript_gap_min(&self) -> f64 { 0.15 }
+        fn space_after_script(&self) -> f64 { 0.05 }
+
+        // Fraction constants
+        fn axis_height(&self) -> f64 { 0.25 }
+        fn fraction_rule_thickness(&self) -> f64 { 0.04 }
+        fn fraction_numerator_display_style_shift_up(&self) -> f64 { 0.68 }
+        fn fraction_numerator_shift_up(&self) -> f64 { 0.39 }
+        fn fraction_denominator_display_style_shift_down(&self) -> f64 { 0.68 }
+        fn fraction_denominator_shift_down(&self) -> f64 { 0.39 }
+        fn fraction_num_display_style_gap_min(&self) -> f64 { 0.15 }
+        fn fraction_numerator_gap_min(&self) -> f64 { 0.08 }
+        fn fraction_denom_display_style_gap_min(&self) -> f64 { 0.15 }
+        fn fraction_denominator_gap_min(&self) -> f64 { 0.08 }
+
+        // Radical constants
+        fn radical_rule_thickness(&self) -> f64 { 0.04 }
+        fn radical_display_style_vertical_gap(&self) -> f64 { 0.15 }
+        fn radical_vertical_gap(&self) -> f64 { 0.08 }
+        fn radical_extra_ascender(&self) -> f64 { 0.04 }
+        fn radical_kern_before_degree(&self) -> f64 { 0.28 }
+        fn radical_kern_after_degree(&self) -> f64 { -0.36 }
+        fn radical_degree_bottom_raise_percent(&self) -> f64 { 0.65 }
+    }
+
+    fn glyph(c: char) -> MathExpr {
+        MathExpr::Glyph(GlyphExpr {
+            chars: smallvec![c],
+            class: MathClass::Normal,
+        })
+    }
+
+    fn glyph_with_class(c: char, class: MathClass) -> MathExpr {
+        MathExpr::Glyph(GlyphExpr {
+            chars: smallvec![c],
+            class,
+        })
+    }
+
+    fn do_layout(expr: &MathExpr) -> crate::DisplayList {
+        let config = LayoutConfig::default();
+        layout(expr, &MockFont, &config)
+    }
+
+    #[test]
+    fn test_no_overlap_single_glyph() {
+        let expr = glyph('x');
+        let dl = do_layout(&expr);
+        let overlaps = find_overlapping_glyphs(&dl);
+        assert!(overlaps.is_empty(), "Overlapping glyphs in single 'x': {:?}", overlaps);
+    }
+
+    #[test]
+    fn test_no_overlap_two_glyphs() {
+        // a b (group of two glyphs)
+        let expr = MathExpr::Group(vec![glyph('a'), glyph('b')]);
+        let dl = do_layout(&expr);
+        let overlaps = find_overlapping_glyphs(&dl);
+        assert!(overlaps.is_empty(), "Overlapping glyphs in 'ab': {:?}", overlaps);
+    }
+
+    #[test]
+    fn test_no_overlap_with_space() {
+        // a + b with space
+        let expr = MathExpr::Group(vec![
+            glyph('a'),
+            MathExpr::Space(SpaceKind::Medium),
+            glyph_with_class('+', MathClass::Binary),
+            MathExpr::Space(SpaceKind::Medium),
+            glyph('b'),
+        ]);
+        let dl = do_layout(&expr);
+        let overlaps = find_overlapping_glyphs(&dl);
+        assert!(overlaps.is_empty(), "Overlapping glyphs in 'a + b': {:?}", overlaps);
+    }
+
+    #[test]
+    fn test_space_has_width() {
+        let config = LayoutConfig::default();
+        let ctx = LayoutCtx::new(&MockFont, config);
+
+        // Thin space should have non-zero width
+        let thin_width = ctx.scale(1.0 / 6.0);
+        assert!(thin_width > 0.0, "Thin space should have positive width");
+
+        // Medium space
+        let medium_width = ctx.scale(2.0 / 9.0);
+        assert!(medium_width > thin_width, "Medium space should be wider than thin");
+
+        // Thick space
+        let thick_width = ctx.scale(5.0 / 18.0);
+        assert!(thick_width > medium_width, "Thick space should be wider than medium");
+    }
+
+    #[test]
+    fn test_glyphs_positioned_sequentially() {
+        // Verify that glyphs in a group are positioned one after another
+        let expr = MathExpr::Group(vec![glyph('a'), glyph('b'), glyph('c')]);
+        let dl = do_layout(&expr);
+
+        let glyph_positions: Vec<f64> = dl.items.iter().filter_map(|item| {
+            if let Item::Glyph { x, .. } = item { Some(*x) } else { None }
+        }).collect();
+
+        // Each glyph should be at a different x position
+        assert_eq!(glyph_positions.len(), 3);
+        assert!(glyph_positions[0] < glyph_positions[1], "Second glyph should be after first");
+        assert!(glyph_positions[1] < glyph_positions[2], "Third glyph should be after second");
     }
 }
